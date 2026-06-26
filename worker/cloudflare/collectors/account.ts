@@ -1,4 +1,4 @@
-import type { AuditFacts, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, ZoneFact } from "../../types";
+import type { AuditFacts, BestPracticeCheck, BillingInfo, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, WorkerFact, ZoneFact } from "../../types";
 import { planLimit } from "../../audit/limits-catalog";
 import { CloudflareGraphqlClient } from "../graphql-client";
 import { CloudflareApiClient } from "../rest-client";
@@ -10,11 +10,21 @@ type SettingApi = { id: string; value: string | number | boolean };
 type DnssecApi = { status?: string };
 type WorkerScriptApi = { id?: string; script_name?: string; created_on?: string; modified_on?: string; compatibility_date?: string; usage_model?: string };
 type WorkerRouteApi = { id: string; pattern: string; script?: string };
+type SubscriptionApi = {
+  id?: string;
+  product?: { name?: string } | string;
+  product_name?: string;
+  frequency?: string;
+  currency?: string;
+  price?: number;
+  amount?: number;
+  status?: string;
+};
 
 export async function collectAccountFacts(token: string, accountId: string): Promise<AuditFacts> {
   const client = new CloudflareApiClient(token);
   const visibility: VisibilityFact[] = [];
-  const facts: AuditFacts = { zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], visibility };
+  const facts: AuditFacts = { zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], bestPractices: [], visibility };
 
   try {
     const account = await client.get<AccountApi>(`/accounts/${accountId}`);
@@ -120,9 +130,110 @@ export async function collectAccountFacts(token: string, accountId: string): Pro
     facts.errorAnalytics?.notes.push(messageFor(error, "Account audit logs could not be checked for error entries."));
   }
 
+  try {
+    facts.billing = await collectBillingInfo(client, accountId);
+    visibility.push({ module: "billing", status: "complete", message: "Billing subscription information was collected." });
+  } catch (error) {
+    facts.billing = { source: "unavailable", subscriptions: [], totals: [], notes: [messageFor(error, "Billing subscription information could not be collected.")] };
+    visibility.push({ module: "billing", status: "partial", message: facts.billing.notes[0] });
+  }
+
   facts.usageGraphs.push(...buildInventoryGraphs(facts));
   facts.limitCards.push(...buildLimitCards(facts));
+  facts.bestPractices.push(...evaluateBestPractices(facts));
   return facts;
+}
+
+async function collectBillingInfo(client: CloudflareApiClient, accountId: string): Promise<BillingInfo> {
+  const subscriptions = await client.list<SubscriptionApi>(`/accounts/${accountId}/subscriptions`);
+  const normalized = subscriptions.map((subscription) => {
+    const product = typeof subscription.product === "string" ? subscription.product : subscription.product?.name;
+    return {
+      id: subscription.id ?? `${product ?? subscription.product_name ?? "subscription"}-${subscription.frequency ?? "unknown"}`,
+      product: product ?? subscription.product_name ?? "Unknown product",
+      frequency: subscription.frequency,
+      currency: subscription.currency,
+      amount: subscription.amount ?? subscription.price,
+      status: subscription.status,
+    };
+  });
+  const totalsByCurrency = new Map<string, number>();
+  for (const item of normalized) {
+    if (typeof item.amount !== "number" || !item.currency) continue;
+    totalsByCurrency.set(item.currency, (totalsByCurrency.get(item.currency) ?? 0) + item.amount);
+  }
+  return {
+    source: "api",
+    subscriptions: normalized,
+    totals: Array.from(totalsByCurrency.entries()).map(([currency, amount]) => ({ label: "Subscription total", amount, currency })),
+    notes: normalized.length ? [] : ["No billing subscriptions were returned by the Cloudflare API for this account."],
+  };
+}
+
+function evaluateBestPractices(facts: AuditFacts): BestPracticeCheck[] {
+  const sourceUrl = "https://github.com/cloudflare/skills/";
+  const checks: BestPracticeCheck[] = [];
+  for (const worker of facts.workers) checks.push(...workerBestPractices(worker, sourceUrl));
+  for (const zone of facts.zones) checks.push(...zoneBestPractices(zone, sourceUrl));
+  if (!facts.workers.length) {
+    checks.push({ id: "workers.inventory.none", title: "Workers inventory not detected", category: "workers", status: "not_applicable", resourceName: facts.account?.name ?? "Account", recommendation: "No Workers were discovered or the OAuth token could not see Workers. Workers best-practice checks were skipped.", sourceUrl });
+  }
+  return checks;
+}
+
+function workerBestPractices(worker: WorkerFact, sourceUrl: string): BestPracticeCheck[] {
+  const checks: BestPracticeCheck[] = [];
+  checks.push({
+    id: `workers.compatibility.${worker.id}`,
+    title: "Use a recent Workers compatibility date",
+    category: "workers",
+    status: worker.compatibilityDate && worker.compatibilityDate >= "2025-01-01" ? "passed" : "warning",
+    resourceName: worker.name,
+    recommendation: "Cloudflare Workers best practices recommend testing and regularly updating compatibility dates to benefit from runtime improvements.",
+    sourceUrl,
+  });
+  checks.push({
+    id: `workers.routes.${worker.id}`,
+    title: "Avoid overly broad Worker routes",
+    category: "performance",
+    status: worker.broadRouteCount > 0 ? "warning" : "passed",
+    resourceName: worker.name,
+    recommendation: "Prefer specific routes and keep static traffic out of compute paths when possible. This reduces unnecessary invocations and improves cache efficiency.",
+    sourceUrl,
+  });
+  checks.push({
+    id: `workers.observability.${worker.id}`,
+    title: "Enable observability for Worker deployments",
+    category: "observability",
+    status: worker.hasObservability ? "passed" : "warning",
+    resourceName: worker.name,
+    recommendation: "Cloudflare skills emphasize observability for production Workers. Enable logs/observability so errors can be diagnosed quickly.",
+    sourceUrl,
+  });
+  return checks;
+}
+
+function zoneBestPractices(zone: ZoneFact, sourceUrl: string): BestPracticeCheck[] {
+  return [
+    {
+      id: `security.ssl.${zone.id}`,
+      title: "Use strong end-to-end TLS",
+      category: "security",
+      status: zone.sslMode && ["full", "strict", "full_strict"].includes(zone.sslMode.toLowerCase()) ? "passed" : "warning",
+      resourceName: zone.name,
+      recommendation: "Prefer Full (strict) SSL/TLS with valid origin certificates for production applications.",
+      sourceUrl,
+    },
+    {
+      id: `security.proxy.${zone.id}`,
+      title: "Proxy public application DNS records",
+      category: "security",
+      status: zone.dnsOnlyRecords > zone.proxiedRecords && zone.dnsOnlyRecords > 3 ? "warning" : "passed",
+      resourceName: zone.name,
+      recommendation: "Proxy public web hostnames through Cloudflare to apply WAF, DDoS protection, caching, and observability.",
+      sourceUrl,
+    },
+  ];
 }
 
 async function collectHttpAnalytics(token: string, zones: ZoneFact[]) {

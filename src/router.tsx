@@ -1,4 +1,4 @@
-import { createBrowserRouter, Link, Outlet, RouterProvider, useNavigate, useParams } from "react-router";
+import { createBrowserRouter, Link, Outlet, RouterProvider, useLocation, useNavigate, useParams } from "react-router";
 import { useAgent } from "agents/react";
 import { lazy, Suspense, useEffect, useState, useTransition } from "react";
 import type { AccountConnection, AgentState, AuditRun, Finding, LimitCard, SessionResponse, UsageGraph } from "./types";
@@ -9,6 +9,7 @@ const LazyGraphCard = lazy(() => import("./components/GraphCard").then((module) 
 function Layout() {
   const [session, setSession] = useState<SessionResponse>({ authenticated: false });
   const [account, setAccount] = useState<AccountConnection>();
+  const routeLocation = useLocation();
   useEffect(() => {
     let active = true;
     getSession()
@@ -39,7 +40,9 @@ function Layout() {
         </header>
       ) : null}
       <main>
-        <Outlet context={session} />
+        <div className="page-transition" key={routeLocation.pathname}>
+          <Outlet context={session} />
+        </div>
       </main>
     </div>
   );
@@ -225,6 +228,16 @@ function AuditDetailForAccount({ accountId, runId, primary = false }: { accountI
   }, [accountId, runId]);
   if (!audit) return <StatusCard title="Loading audit" />;
   const status = agentState?.activeRunId === runId ? agentState.status : audit.status;
+  const progress = Math.max(Number(audit.progressPercent ?? 0), agentState?.activeRunId === runId ? agentState.progressPercent : 0);
+  const hasReportData = Boolean(
+    audit.findings?.length
+    || audit.summary?.findingsCount
+    || audit.summary?.usageGraphs?.length
+    || audit.summary?.limitCards?.length
+    || audit.summary?.billing?.subscriptions.length
+    || audit.summary?.bestPractices?.length,
+  );
+  const isRunningWithoutData = ["queued", "running"].includes(status) && !hasReportData;
   return (
     <section>
       <div className="section-heading split">
@@ -237,6 +250,9 @@ function AuditDetailForAccount({ accountId, runId, primary = false }: { accountI
           }}>Delete audit</button>
         </div>
       </div>
+      {isRunningWithoutData ? <RunningAuditProgress status={status} progress={progress} step={agentState?.message ?? audit.currentPhase} /> : null}
+      {!isRunningWithoutData ? (
+        <>
       <div className="card status-card">
         <span>Workflow status</span>
         <strong>{status === "completed" ? "Completed" : status}</strong>
@@ -245,9 +261,25 @@ function AuditDetailForAccount({ accountId, runId, primary = false }: { accountI
       <Metrics audit={audit} />
       <ActionPlan audit={audit} />
       <CategoryBreakdown audit={audit} />
+      <BillingPanel audit={audit} />
+      <BestPracticesPanel audit={audit} />
       <ErrorPanel audit={audit} />
       <UsageGraphs graphs={audit.summary?.usageGraphs ?? []} />
       <Findings findings={audit.findings ?? []} />
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function RunningAuditProgress({ status, progress, step }: { status: string; progress: number; step: string }) {
+  return (
+    <section className="card running-audit-card">
+      <span>Audit in progress</span>
+      <h1>{status === "queued" ? "Queued" : "Running"}</h1>
+      <p>{step}</p>
+      <div className="progress-meta"><strong>{Math.round(progress)}%</strong><small>{step}</small></div>
+      <div className="progress audit-progress"><div style={{ width: `${Math.max(2, Math.min(100, progress))}%` }} /></div>
     </section>
   );
 }
@@ -390,6 +422,36 @@ function CategoryBreakdown({ audit }: { audit?: AuditRun }) {
   );
 }
 
+function BillingPanel({ audit }: { audit?: AuditRun }) {
+  const billing = audit?.summary?.billing;
+  if (!billing || (!billing.subscriptions.length && !billing.totals.length)) return null;
+  return (
+    <div className="card billing-panel">
+      <div className="split"><div><h2>Billing</h2><p>Subscriptions visible to the connected Cloudflare account.</p></div><span>{billing.source}</span></div>
+      {billing.totals.length ? <div className="metrics mini">{billing.totals.map((total) => <div className="metric" key={`${total.label}-${total.currency}`}><span>{total.label}</span><strong>{formatMoney(total.amount, total.currency)}</strong></div>)}</div> : null}
+      <div className="subscription-list">
+        {billing.subscriptions.map((subscription) => <article key={subscription.id}><strong>{subscription.product}</strong><span>{subscription.status ?? "unknown"}</span><small>{subscription.amount && subscription.currency ? formatMoney(subscription.amount, subscription.currency) : "amount unavailable"}{subscription.frequency ? ` · ${subscription.frequency}` : ""}</small></article>)}
+      </div>
+      {billing.notes.map((note) => <p className="note" key={note}>{note}</p>)}
+    </div>
+  );
+}
+
+function BestPracticesPanel({ audit }: { audit?: AuditRun }) {
+  const checks = audit?.summary?.bestPractices ?? [];
+  const visible = checks.filter((check) => check.status !== "not_applicable");
+  if (!visible.length) return null;
+  const warnings = visible.filter((check) => check.status === "warning" || check.status === "failed");
+  return (
+    <div className="card best-practices-panel">
+      <div className="split"><div><h2>Cloudflare best practices</h2><p>Checks informed by Cloudflare skills for Workers, security, observability, storage, and performance.</p></div><span>{warnings.length} to review</span></div>
+      <div className="best-practice-list">
+        {visible.map((check) => <article className={check.status} key={check.id}><span>{check.status}</span><div><strong>{check.title}</strong><p>{check.resourceName} · {check.category}</p><p>{check.recommendation}</p></div></article>)}
+      </div>
+    </div>
+  );
+}
+
 function ErrorPanel({ audit }: { audit?: AuditRun }) {
   const analytics = audit?.summary?.errorAnalytics;
   if (!analytics || (analytics.totalRequests === 0 && analytics.errorRequests === 0 && analytics.logErrorEntries === 0 && analytics.byStatus.length === 0)) return null;
@@ -461,6 +523,10 @@ function formatNumber(value: number) {
   return Intl.NumberFormat("en", { notation: value >= 1000000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(value);
 }
 
+function formatMoney(value: number, currency: string) {
+  return Intl.NumberFormat("en", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+}
+
 function Findings({ findings }: { findings: Finding[] }) {
   const [severity, setSeverity] = useState("all");
   const filtered = severity === "all" ? findings : findings.filter((finding) => finding.severity === severity);
@@ -492,7 +558,18 @@ function FirstAuditPrompt({ accountName, href, compact = false }: { accountName?
 }
 
 function StatusCard({ title }: { title: string }) {
-  return <section className="card narrow"><h1>{title}</h1><p>Please wait...</p></section>;
+  return (
+    <section className="card narrow loading-card">
+      <div className="cog-loader" aria-hidden="true">
+        <svg viewBox="0 0 100 100" role="presentation">
+          <path d="M56 10l4 9a33 33 0 0 1 7 3l9-4 8 8-4 9a33 33 0 0 1 3 7l9 4v12l-9 4a33 33 0 0 1-3 7l4 9-8 8-9-4a33 33 0 0 1-7 3l-4 9H44l-4-9a33 33 0 0 1-7-3l-9 4-8-8 4-9a33 33 0 0 1-3-7l-9-4V46l9-4a33 33 0 0 1 3-7l-4-9 8-8 9 4a33 33 0 0 1 7-3l4-9h12z" />
+          <circle cx="50" cy="50" r="15" />
+        </svg>
+      </div>
+      <h1>{title}</h1>
+      <p>Reading the mountain weather...</p>
+    </section>
+  );
 }
 
 const router = createBrowserRouter([

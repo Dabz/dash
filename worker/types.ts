@@ -64,6 +64,8 @@ export type AuditFacts = {
   usageGraphs: UsageGraph[];
   limitCards: LimitCard[];
   errorAnalytics?: ErrorAnalytics;
+  billing?: BillingInfo;
+  bestPractices: BestPracticeCheck[];
   visibility: VisibilityFact[];
 };
 
@@ -142,6 +144,30 @@ export type ErrorAnalytics = {
   byStatus: Array<{ status: string; count: number }>;
   byHour: Array<{ hour: string; errors: number }>;
   notes: string[];
+};
+
+export type BillingInfo = {
+  source: "api" | "unavailable";
+  subscriptions: Array<{
+    id: string;
+    product: string;
+    frequency?: string;
+    currency?: string;
+    amount?: number;
+    status?: string;
+  }>;
+  totals: Array<{ label: string; amount: number; currency: string }>;
+  notes: string[];
+};
+
+export type BestPracticeCheck = {
+  id: string;
+  title: string;
+  category: "workers" | "agents" | "storage" | "security" | "observability" | "performance";
+  status: "passed" | "warning" | "failed" | "not_applicable";
+  resourceName: string;
+  recommendation: string;
+  sourceUrl: string;
 };
 
 export type VisibilityFact = {

@@ -80,6 +80,8 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
           usageGraphs: facts.usageGraphs,
           limitCards: facts.limitCards,
           errorAnalytics: facts.errorAnalytics,
+          billing: facts.billing,
+          bestPractices: facts.bestPractices,
           visibility: facts.visibility,
         };
       });

@@ -66,6 +66,42 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
     }));
   }
 
+  for (const check of facts.bestPractices) {
+    if (check.status !== "warning" && check.status !== "failed") continue;
+    findings.push(await makeFinding({
+      auditRunId,
+      moduleKey: "best_practices",
+      category: check.category === "security" ? "security" : "deployment",
+      severity: check.status === "failed" ? "medium" : "low",
+      confidence: "medium",
+      resourceType: "best_practice",
+      resourceId: check.id,
+      resourceName: check.resourceName,
+      title: check.title,
+      description: "DashDoctor compared this account against Cloudflare best-practice guidance from the Cloudflare skills repository and detected an improvement opportunity.",
+      evidence: { status: check.status, category: check.category, source: check.sourceUrl },
+      recommendation: check.recommendation,
+      docsUrl: check.sourceUrl,
+    }));
+  }
+
+  if (facts.billing?.source === "api" && facts.billing.subscriptions.length > 0 && facts.usage.length === 0) {
+    findings.push(await makeFinding({
+      auditRunId,
+      moduleKey: "billing",
+      category: "cost",
+      severity: "info",
+      confidence: "low",
+      resourceType: "account",
+      resourceId: facts.account?.id ?? "account",
+      resourceName: accountName,
+      title: "Billing subscriptions detected without matching usage signals",
+      description: "The billing API returned subscriptions, but DashDoctor could not collect enough usage data to compare utilization against spend.",
+      evidence: { subscriptions: facts.billing.subscriptions.map((item) => ({ product: item.product, status: item.status, amount: item.amount, currency: item.currency })) },
+      recommendation: "Review subscription utilization in the Cloudflare dashboard and ensure analytics scopes are available for future audits.",
+    }));
+  }
+
   for (const zone of facts.zones) {
     if (zone.status === "active" && zone.sslMode && !["full", "strict", "full_strict"].includes(zone.sslMode.toLowerCase())) {
       findings.push(await makeFinding({

@@ -52,6 +52,8 @@ export type AuditRun = {
     usageGraphs?: UsageGraph[];
     limitCards?: LimitCard[];
     errorAnalytics?: ErrorAnalytics;
+    billing?: BillingInfo;
+    bestPractices?: BestPracticeCheck[];
     topActions?: TopAction[];
   };
   findings?: Finding[];
@@ -98,6 +100,30 @@ export type TopAction = {
   category: string;
   resourceName: string;
   recommendation: string;
+};
+
+export type BillingInfo = {
+  source: "api" | "unavailable";
+  subscriptions: Array<{
+    id: string;
+    product: string;
+    frequency?: string;
+    currency?: string;
+    amount?: number;
+    status?: string;
+  }>;
+  totals: Array<{ label: string; amount: number; currency: string }>;
+  notes: string[];
+};
+
+export type BestPracticeCheck = {
+  id: string;
+  title: string;
+  category: "workers" | "agents" | "storage" | "security" | "observability" | "performance";
+  status: "passed" | "warning" | "failed" | "not_applicable";
+  resourceName: string;
+  recommendation: string;
+  sourceUrl: string;
 };
 
 export type AgentState = {
