@@ -1,0 +1,63 @@
+import type { AccountConnection, AuditRun, Finding, SessionResponse } from "../types";
+
+export async function api<T>(path: string, init: RequestInit = {}) {
+  const response = await fetch(path, {
+    ...init,
+    headers: {
+      "content-type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  return (await response.json()) as T;
+}
+
+export function getSession() {
+  return api<SessionResponse>("/api/session");
+}
+
+export function listAccounts() {
+  return api<{ accounts: AccountConnection[] }>("/api/accounts");
+}
+
+export function getAccount(accountId: string) {
+  return api<{ account: AccountConnection }>(`/api/accounts/${accountId}`);
+}
+
+export function listAudits(accountId: string) {
+  return api<{ audits: AuditRun[] }>(`/api/accounts/${accountId}/audits`);
+}
+
+export function getAudit(accountId: string, runId: string) {
+  return api<{ audit: AuditRun }>(`/api/accounts/${accountId}/audits/${runId}`);
+}
+
+export function deleteAudit(accountId: string, runId: string, csrfToken: string) {
+  return api<{ ok: boolean }>(`/api/accounts/${accountId}/audits/${runId}`, {
+    method: "DELETE",
+    headers: { "x-csrf-token": csrfToken },
+  });
+}
+
+export function startAudit(accountId: string, csrfToken: string) {
+  return api<{ runId: string; workflowInstanceId: string }>(`/api/accounts/${accountId}/audits`, {
+    method: "POST",
+    headers: { "x-csrf-token": csrfToken },
+    body: JSON.stringify({ requestedModules: ["limits", "security", "anti_patterns", "cost", "deployment"] }),
+  });
+}
+
+export function listFindings(accountId: string) {
+  return api<{ findings: Finding[] }>(`/api/accounts/${accountId}/findings`);
+}
+
+export function disconnectAccount(accountId: string, csrfToken: string) {
+  return api<{ ok: boolean }>(`/api/accounts/${accountId}/connection`, {
+    method: "DELETE",
+    headers: { "x-csrf-token": csrfToken },
+  });
+}
+
+export function logout() {
+  return api<{ ok: boolean }>("/api/logout", { method: "POST" });
+}

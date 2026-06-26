@@ -1,12 +1,39 @@
-export default {
-  fetch(request) {
-    const url = new URL(request.url);
+import { routeAgentRequest } from "agents";
+import type { AppEnv } from "./types";
+import { getSession } from "./auth/sessions";
+import { handleAuthRoutes } from "./routes/auth";
+import { handleAccounts } from "./routes/accounts";
+import { handleAudits } from "./routes/audits";
+import { json, notFound } from "./lib/json";
 
-    if (url.pathname.startsWith("/api/")) {
-      return Response.json({
-        name: "Cloudflare",
-      });
+export { AuditSessionAgent } from "./agents/audit-session-agent";
+export { AccountAuditWorkflow } from "./workflows/account-audit-workflow";
+
+export default {
+  async fetch(request, env) {
+    const routedAgent = await routeAgentRequest(request, env);
+    if (routedAgent) return routedAgent;
+
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) return new Response(null, { status: 404 });
+
+    if (url.pathname === "/api/health") return json({ ok: true, service: "dashdoctor" });
+    if (["/api/session", "/api/logout", "/api/oauth/start", "/api/oauth/callback"].includes(url.pathname)) {
+      return handleAuthRoutes(request, env, url.pathname);
     }
-		return new Response(null, { status: 404 });
+
+    const session = await getSession(request, env);
+    if (!session) return json({ error: "unauthorized" }, { status: 401 });
+
+    const parts = url.pathname.replace(/^\/api\//, "").split("/").filter(Boolean);
+    if (parts[0] === "accounts") {
+      if (parts.length === 1) return handleAccounts(request, env, session, []);
+      const accountId = parts[1];
+      if (parts[2] === "audits") return handleAudits(request, env, session, accountId, parts.slice(3));
+      if (parts[2] === "findings") return handleAudits(request, env, session, accountId, ["findings"]);
+      return handleAccounts(request, env, session, parts.slice(1));
+    }
+
+    return notFound();
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<AppEnv>;

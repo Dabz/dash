@@ -1,73 +1,237 @@
-# React + TypeScript + Vite
+# Dash
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Dash is a Cloudflare-hosted account review tool. It logs in with a Cloudflare Dash OAuth client, discovers the connected Cloudflare account, runs a durable audit workflow, and renders recommendations, usage graphs, limit tracking, and historical audit reports.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Cloudflare Workers
+- Cloudflare Workflows
+- Cloudflare Agents SDK
+- D1
+- R2
+- Workers AI binding, reserved for report summarization
+- React
+- React Router
+- Chart.js
+- Vite with `@cloudflare/vite-plugin`
 
-## React Compiler
+## What It Does
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Authenticates users through Cloudflare Dash OAuth.
+- Stores OAuth tokens server-side only, encrypted before writing to D1.
+- Tracks reports by Cloudflare account ID, so users with access to the same account can view previous audits.
+- Runs account audits through a Cloudflare Workflow.
+- Streams audit state through an Agents SDK Durable Object.
+- Produces findings across security, limits, anti-patterns, cost, deployment, and analytics.
+- Renders usage graphs and limit cards for the latest report.
+- Allows deleting an audit and all associated findings, module rows, scan artifacts, and R2 report objects.
 
-## Expanding the ESLint configuration
+## Required Secrets
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Required Worker secrets:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+- `DOCTOR_OAUTH_CLIENT_ID`
+- `DOCTOR_OAUTH_CLIENT_SECRET`
+- `DOCTOR_SESSION_SIGNING_KEY`
+- `DOCTOR_TOKEN_ENCRYPTION_KEY`
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+For local development, create `.dev.vars` or `.env` with these names. Do not commit secret files.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+Example:
+
+```dotenv
+DOCTOR_OAUTH_CLIENT_ID="..."
+DOCTOR_OAUTH_CLIENT_SECRET="..."
+DOCTOR_SESSION_SIGNING_KEY="a-long-random-string"
+DOCTOR_TOKEN_ENCRYPTION_KEY="base64url-or-long-random-key-material"
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+For deployed environments, set them with Wrangler:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+wrangler secret put DOCTOR_OAUTH_CLIENT_ID
+wrangler secret put DOCTOR_OAUTH_CLIENT_SECRET
+wrangler secret put DOCTOR_SESSION_SIGNING_KEY
+wrangler secret put DOCTOR_TOKEN_ENCRYPTION_KEY
 ```
+
+## OAuth
+
+The app uses `openid-client` for Cloudflare Dash OAuth:
+
+- OIDC discovery
+- authorization URL construction
+- PKCE verifier/challenge
+- `state` and `nonce` validation
+- authorization code grant exchange
+
+The login flow requests the scopes listed in `worker/auth/oauth.ts`. The current flow uses `prompt=login` and `max_age=0` to avoid silently reusing a previous Dash session after logout.
+
+Configure the OAuth redirect URI to:
+
+```text
+https://<your-host>/api/oauth/callback
+```
+
+For local development:
+
+```text
+http://localhost:5173/api/oauth/callback
+```
+
+If Vite picks another port, add that callback URL to the OAuth client as well.
+
+## Cloudflare Resources
+
+`wrangler.jsonc` defines these bindings:
+
+- `DB`: D1 database
+- `AUDIT_ARTIFACTS`: R2 bucket for generated report artifacts
+- `AI`: Workers AI binding
+- `AUDIT_SESSION_AGENT`: Agents SDK Durable Object namespace
+- `ACCOUNT_AUDIT_WORKFLOW`: Cloudflare Workflow binding
+
+Before a real deploy, replace the placeholder D1 database ID in `wrangler.jsonc`:
+
+```jsonc
+{
+  "binding": "DB",
+  "database_name": "dashdoctor",
+  "database_id": "dashdoctor-local-placeholder",
+}
+```
+
+## Install
+
+```bash
+npm install
+```
+
+## Generate Worker Types
+
+Run this after changing `wrangler.jsonc`:
+
+```bash
+npm run cf-typegen
+```
+
+## D1 Migrations
+
+Create the database if needed:
+
+```bash
+wrangler d1 create dashdoctor
+```
+
+Apply migrations locally:
+
+```bash
+wrangler d1 migrations apply dashdoctor --local
+```
+
+Apply migrations remotely:
+
+```bash
+wrangler d1 migrations apply dashdoctor --remote
+```
+
+## Development
+
+```bash
+npm run dev
+```
+
+Vite serves the app and Worker together. If port `5173` is busy, Vite will choose another port and print it in the terminal.
+
+## Build
+
+```bash
+npm run build
+```
+
+## Lint
+
+```bash
+npm run lint
+```
+
+There may be warnings in `worker-configuration.d.ts`, which is generated by Wrangler.
+
+## Deploy
+
+```bash
+npm run deploy
+```
+
+For a safer preflight:
+
+```bash
+npm run build
+wrangler deploy --dry-run
+```
+
+## Main Routes
+
+- `/`: account overview after login, landing page before login
+- `/limits`: latest audit limit cards and limit-related usage graphs
+- `/audits`: previous audit reports for the connected Cloudflare account
+- `/audits/new`: start a new audit workflow
+- `/audits/:runId`: audit report detail
+- `/api/oauth/start`: start Cloudflare Dash OAuth
+- `/api/oauth/callback`: complete OAuth
+- `/api/session`: current session metadata
+
+Legacy account-scoped URLs under `/accounts/:accountId/...` are still supported as deep links.
+
+## Audit Data Flow
+
+1. User logs in through Cloudflare Dash OAuth.
+2. Worker stores encrypted account tokens in D1.
+3. User starts an audit.
+4. `AuditSessionAgent` creates an `AccountAuditWorkflow` instance.
+5. The workflow collects account, zone, DNS, Worker, analytics, and audit-log data where scopes allow.
+6. The deterministic rule engine creates findings.
+7. Summary, findings, module status, and report artifacts are persisted.
+8. React renders the account overview, limits, graphs, actions, and audit history.
+
+## Analytics Notes
+
+HTTP analytics are collected in one-day GraphQL windows because some Cloudflare datasets reject time ranges wider than one day. Dash aggregates those daily windows into seven-day graphs.
+
+If an analytics surface has no data, the section or graph is hidden rather than showing an empty card.
+
+## Deleting Audits
+
+The UI exposes audit deletion from the audit detail page and from the audits list. Deleting an audit removes:
+
+- audit run row
+- audit module rows
+- findings
+- scan artifact rows
+- R2 report objects associated with that audit
+
+## Project Layout
+
+```text
+src/
+  components/        React presentation components
+  lib/               Browser API helpers
+  router.tsx         React Router routes and pages
+  types.ts           Browser-side shared types
+worker/
+  agents/            Agents SDK Durable Object classes and names
+  audit/             rule engine, limits catalog, persistence
+  auth/              OAuth, sessions, encryption helpers
+  cloudflare/        REST, GraphQL, and collectors
+  lib/               Worker utilities
+  routes/            API route handlers
+  workflows/         Cloudflare Workflow entrypoints
+migrations/          D1 migrations
+```
+
+## Known Limitations
+
+- Cost optimization depends on which usage and billing data the OAuth scopes expose.
+- Some GraphQL analytics datasets vary by plan and product entitlement.
+- The app currently assumes one primary connected account in the navigation flow.
+- Workers AI is configured but not yet used for summaries.
