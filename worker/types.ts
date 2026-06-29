@@ -15,7 +15,7 @@ export type AppEnv = Env & {
 
 export type AuditStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type ModuleStatus = "queued" | "running" | "complete" | "partial" | "failed" | "not_authorized" | "not_applicable";
-export type FindingCategory = "limits" | "security" | "anti-patterns" | "cost" | "deployment";
+export type FindingCategory = "limits" | "security" | "anti-patterns" | "cost" | "deployment" | "reliability" | "performance" | "observability" | "data modeling" | "maintainability";
 export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
 export type FindingConfidence = "high" | "medium" | "low";
 
@@ -58,6 +58,7 @@ export type AuditFinding = {
 
 export type AuditFacts = {
   account?: AccountFact;
+  applications: DiscoveredApplication[];
   zones: ZoneFact[];
   workers: WorkerFact[];
   usage: UsageFact[];
@@ -65,6 +66,11 @@ export type AuditFacts = {
   limitCards: LimitCard[];
   errorAnalytics?: ErrorAnalytics;
   billing?: BillingInfo;
+  d1Databases: D1DatabaseAnalysis[];
+  kvNamespaces: KVNamespaceAnalysis[];
+  aiBindings: AIAnalysis[];
+  vectorizeIndexes: VectorizeAnalysis[];
+  durableObjects: DurableObjectAnalysis[];
   bestPractices: BestPracticeCheck[];
   visibility: VisibilityFact[];
 };
@@ -98,10 +104,71 @@ export type WorkerFact = {
   name: string;
   compatibilityDate?: string;
   hasObservability?: boolean;
+  hasLogpush?: boolean;
+  tags: string[];
+  domains: Array<{ id: string; hostname: string; zoneId?: string; zoneName?: string }>;
+  tailConsumers: string[];
+  references: WorkerReferenceFact[];
   routeCount: number;
   broadRouteCount: number;
   environmentVariables: number;
   scriptSizeBytes?: number;
+  createdOn?: string;
+  updatedOn?: string;
+  deployedOn?: string;
+};
+
+export type WorkerReferenceFact = {
+  type:
+    | "ai"
+    | "analytics_engine"
+    | "browser"
+    | "d1"
+    | "durable_object"
+    | "dispatch_namespace"
+    | "domain"
+    | "hyperdrive"
+    | "kv_namespace"
+    | "queue"
+    | "r2_bucket"
+    | "secret"
+    | "service_binding"
+    | "tail_consumer"
+    | "route"
+    | "vectorize"
+    | "workflow"
+    | "environment_variable"
+    | "unknown_binding";
+  id: string;
+  name: string;
+  bindingName?: string;
+  metadata: Record<string, unknown>;
+};
+
+export type ApplicationResourceFact = {
+  resourceType: string;
+  resourceId: string;
+  resourceName: string;
+  bindingName?: string;
+  relationshipConfidence: "confirmed" | "inferred" | "manual";
+  discoveredBy: string;
+  metadata: Record<string, unknown>;
+};
+
+export type ApplicationGraph = {
+  nodes: Array<{ id: string; label: string; type: string }>;
+  edges: Array<{ from: string; to: string; label: string; confidence: "confirmed" | "inferred" | "manual" }>;
+};
+
+export type DiscoveredApplication = {
+  id?: string;
+  name: string;
+  cloudflareAccountId: string;
+  primaryWorkerName: string;
+  discoveryConfidence: "confirmed" | "inferred" | "manual";
+  graph: ApplicationGraph;
+  resources: ApplicationResourceFact[];
+  worker: WorkerFact;
 };
 
 export type UsageFact = {
@@ -158,6 +225,129 @@ export type BillingInfo = {
   }>;
   totals: Array<{ label: string; amount: number; currency: string }>;
   notes: string[];
+};
+
+export type D1DatabaseAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  sizeBytes?: number;
+  sizeLimitBytes: number;
+  analytics?: D1Analytics;
+  tables: D1TableAnalysis[];
+  recommendations: D1Recommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type D1Analytics = {
+  readQueries: number;
+  writeQueries: number;
+  rowsRead: number;
+  rowsWritten: number;
+  avgQueryMs?: number;
+  p90QueryMs?: number;
+  topQueries: D1QueryInsight[];
+  notes: string[];
+};
+
+export type D1QueryInsight = {
+  query: string;
+  avgRowsRead?: number;
+  totalRowsRead?: number;
+  avgRowsWritten?: number;
+  totalRowsWritten?: number;
+  avgDurationMs?: number;
+  totalDurationMs?: number;
+  numberOfTimesRun?: number;
+  queryEfficiency?: number;
+};
+
+export type D1TableAnalysis = {
+  name: string;
+  columns: Array<{ name: string; type?: string; notNull: boolean; primaryKey: boolean }>;
+  indexes: Array<{ name: string; unique: boolean; columns: string[] }>;
+  foreignKeys: Array<{ from: string; table: string; to?: string }>;
+  rowCount?: number;
+};
+
+export type D1Recommendation = {
+  id: string;
+  severity: FindingSeverity;
+  table?: string;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+};
+
+export type ProductRecommendation = {
+  id: string;
+  severity: FindingSeverity;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+};
+
+export type KVNamespaceAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  keyCount?: number;
+  sampledKeys: Array<{ name: string; expiration?: number; hasMetadata: boolean }>;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type AIAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  gatewayCount?: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type VectorizeAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  dimensions?: number;
+  metric?: string;
+  vectorCount?: number;
+  vectorLimit: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type DurableObjectAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  className?: string;
+  scriptName?: string;
+  metrics?: DurableObjectMetrics;
+  storageLimitBytes: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type DurableObjectMetrics = {
+  scope: "account" | "namespace";
+  requests: number;
+  cpuTimeMs: number;
+  responseBodySizeBytes: number;
+  storedBytes?: number;
 };
 
 export type BestPracticeCheck = {

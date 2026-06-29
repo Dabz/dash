@@ -1,0 +1,29 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router";
+import { EmptyState, StatusCard } from "../components/LoadingStates";
+import { Findings } from "../components/ReportComponents";
+import { usePrimaryAccount } from "../hooks/usePrimaryAccount";
+import { listApplications, listFindings } from "../lib/api";
+import type { Application, Finding } from "../types";
+
+export function FindingsPage() {
+  const { accountId = "" } = useParams();
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  useEffect(() => { listFindings(accountId).then((data) => setFindings(data.findings)); listApplications(accountId).then((data) => setApplications(data.applications)).catch(() => setApplications([])); }, [accountId]);
+  return <section><div className="section-heading"><h1>Findings</h1><p>Recurring recommendations across audit history.</p></div><Findings findings={findings} applications={applications} accountId={accountId} /></section>;
+}
+
+export function PrimaryRecommendationsPage() {
+  const primary = usePrimaryAccount();
+  if (primary.loading) return <StatusCard title="Loading recommendations" />;
+  if (!primary.account) return <EmptyState title="No Cloudflare account available" cta="Log in" href="/api/oauth/start" />;
+  return <RecommendationsForAccount accountId={primary.account.accountId} />;
+}
+
+function RecommendationsForAccount({ accountId }: { accountId: string }) {
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  useEffect(() => { listFindings(accountId).then((data) => setFindings(data.findings)); listApplications(accountId).then((data) => setApplications(data.applications)).catch(() => setApplications([])); }, [accountId]);
+  return <section><div className="section-heading"><h1>Recommendations</h1><p>All open recommendations across audits for this Cloudflare account.</p></div><Findings findings={findings} applications={applications} accountId={accountId} primary /></section>;
+}

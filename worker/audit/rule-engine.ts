@@ -102,6 +102,46 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
     }));
   }
 
+  for (const database of facts.d1Databases) {
+    for (const recommendation of database.recommendations) {
+      findings.push(await makeFinding({
+        auditRunId,
+        moduleKey: "d1",
+        category: recommendation.id.includes("missing_index") || recommendation.id.includes("primary_key") ? "data modeling" : "limits",
+        severity: recommendation.severity,
+        confidence: recommendation.id.includes("missing_index") ? "medium" : "high",
+        resourceType: "d1",
+        resourceId: database.id,
+        resourceName: recommendation.table ? `${database.name}.${recommendation.table}` : database.name,
+        title: recommendation.title,
+        description: recommendation.description,
+        evidence: { databaseId: database.id, databaseName: database.name, ...recommendation.evidence },
+        recommendation: recommendation.recommendation,
+        docsUrl: "https://developers.cloudflare.com/d1/",
+      }));
+    }
+  }
+
+  for (const product of [...facts.kvNamespaces, ...facts.aiBindings, ...facts.vectorizeIndexes, ...facts.durableObjects]) {
+    for (const recommendation of product.recommendations) {
+      findings.push(await makeFinding({
+        auditRunId,
+        moduleKey: productModuleKey(product),
+        category: productFindingCategory(product),
+        severity: recommendation.severity,
+        confidence: "medium",
+        resourceType: productModuleKey(product),
+        resourceId: product.id,
+        resourceName: product.name,
+        title: recommendation.title,
+        description: recommendation.description,
+        evidence: recommendation.evidence,
+        recommendation: recommendation.recommendation,
+        docsUrl: productDocsUrl(product),
+      }));
+    }
+  }
+
   for (const zone of facts.zones) {
     if (zone.status === "active" && zone.sslMode && !["full", "strict", "full_strict"].includes(zone.sslMode.toLowerCase())) {
       findings.push(await makeFinding({
@@ -256,4 +296,27 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
   }
 
   return findings;
+}
+
+function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
+  if ("sampledKeys" in product) return "kv";
+  if ("gatewayCount" in product) return "ai";
+  if ("vectorLimit" in product) return "vectorize";
+  if ("storageLimitBytes" in product) return "durable_objects";
+  return "deployment";
+}
+
+function productFindingCategory(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
+  if ("gatewayCount" in product) return "cost";
+  if ("vectorLimit" in product) return "limits";
+  if ("sampledKeys" in product) return "maintainability";
+  return "reliability";
+}
+
+function productDocsUrl(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
+  if ("sampledKeys" in product) return "https://developers.cloudflare.com/kv/";
+  if ("gatewayCount" in product) return "https://developers.cloudflare.com/ai-gateway/";
+  if ("vectorLimit" in product) return "https://developers.cloudflare.com/vectorize/";
+  if ("storageLimitBytes" in product) return "https://developers.cloudflare.com/durable-objects/";
+  return undefined;
 }

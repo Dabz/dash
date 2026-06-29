@@ -1,7 +1,12 @@
-import type { AuditFacts, BestPracticeCheck, BillingInfo, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, WorkerFact, ZoneFact } from "../../types";
+import type { ApplicationResourceFact, AuditFacts, BestPracticeCheck, BillingInfo, DiscoveredApplication, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, WorkerFact, WorkerReferenceFact, ZoneFact } from "../../types";
 import { planLimit } from "../../audit/limits-catalog";
 import { CloudflareGraphqlClient } from "../graphql-client";
 import { CloudflareApiClient } from "../rest-client";
+import { collectAIAnalyses } from "./ai";
+import { collectD1Analyses, enrichD1ResourceNames } from "./d1";
+import { collectDurableObjectAnalyses } from "./durable-objects";
+import { collectKVAnalyses } from "./kv";
+import { collectVectorizeAnalyses } from "./vectorize";
 
 type AccountApi = { id: string; name: string; settings?: { enforce_twofactor?: boolean }; plan?: { name?: string } };
 type ZoneApi = { id: string; name: string; status?: string; paused?: boolean; plan?: { name?: string } };
@@ -10,6 +15,51 @@ type SettingApi = { id: string; value: string | number | boolean };
 type DnssecApi = { status?: string };
 type WorkerScriptApi = { id?: string; script_name?: string; created_on?: string; modified_on?: string; compatibility_date?: string; usage_model?: string };
 type WorkerRouteApi = { id: string; pattern: string; script?: string };
+type WorkerBindingApi = {
+  name?: string;
+  type?: string;
+  database_id?: string;
+  id?: string;
+  namespace_id?: string;
+  workflow_name?: string;
+  class_name?: string;
+  script_name?: string;
+  bucket_name?: string;
+  queue_name?: string;
+  service?: string;
+  dataset?: string;
+  index_name?: string;
+  pipeline?: string;
+  namespace?: string;
+};
+type WorkerSettingsApi = {
+  bindings?: WorkerBindingApi[];
+  compatibility_date?: string;
+  logpush?: boolean;
+  observability?: WorkerBetaApi["observability"];
+  tags?: string[];
+  usage_model?: string;
+};
+type WorkerVersionApi = WorkerSettingsApi & { id?: string; number?: number; created_on?: string };
+type WorkerBetaApi = {
+  id: string;
+  name: string;
+  created_on?: string;
+  updated_on?: string;
+  deployed_on?: string;
+  logpush?: boolean;
+  observability?: { enabled?: boolean; logs?: { enabled?: boolean; persist?: boolean; invocation_logs?: boolean }; traces?: { enabled?: boolean; persist?: boolean } };
+  references?: {
+    domains?: Array<{ id: string; hostname: string; zone_id?: string; zone_name?: string }>;
+    durable_objects?: Array<{ namespace_id: string; namespace_name: string; worker_id?: string; worker_name?: string }>;
+    queues?: Array<{ queue_consumer_id?: string; queue_id: string; queue_name: string }>;
+    workers?: Array<{ id: string; name: string }>;
+    dispatch_namespace_outbounds?: Array<{ namespace_id: string; namespace_name: string; worker_id?: string; worker_name?: string }>;
+  };
+  subdomain?: { enabled?: boolean; previews_enabled?: boolean };
+  tags?: string[];
+  tail_consumers?: Array<{ name: string }>;
+};
 type SubscriptionApi = {
   id?: string;
   product?: { name?: string } | string;
@@ -24,7 +74,7 @@ type SubscriptionApi = {
 export async function collectAccountFacts(token: string, accountId: string): Promise<AuditFacts> {
   const client = new CloudflareApiClient(token);
   const visibility: VisibilityFact[] = [];
-  const facts: AuditFacts = { zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], bestPractices: [], visibility };
+  const facts: AuditFacts = { applications: [], zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], d1Databases: [], kvNamespaces: [], aiBindings: [], vectorizeIndexes: [], durableObjects: [], bestPractices: [], visibility };
 
   try {
     const account = await client.get<AccountApi>(`/accounts/${accountId}`);
@@ -68,22 +118,47 @@ export async function collectAccountFacts(token: string, accountId: string): Pro
   }
 
   try {
-    const scripts = await client.list<WorkerScriptApi>(`/accounts/${accountId}/workers/scripts`);
-    const routes = await collectAllRoutes(client, facts.zones.map((zone) => zone.id));
-    for (const script of scripts) {
-      const name = script.id ?? script.script_name ?? "unknown-worker";
-      const scriptRoutes = routes.filter((route) => route.script === name);
-      facts.workers.push({
-        id: name,
-        name,
-        compatibilityDate: script.compatibility_date,
-        routeCount: scriptRoutes.length,
-        broadRouteCount: scriptRoutes.filter((route) => route.pattern.endsWith("/*") || route.pattern === "*").length,
-        environmentVariables: 0,
-      });
-    }
+    facts.workers.push(...(await collectWorkers(client, accountId, facts.zones.map((zone) => zone.id))));
   } catch (error) {
     visibility.push({ module: "deployment", status: "partial", message: messageFor(error, "Workers inventory could not be fully collected.") });
+  }
+
+  facts.applications.push(...buildApplications(accountId, facts.workers));
+
+  try {
+    facts.d1Databases.push(...(await collectD1Analyses(client, new CloudflareGraphqlClient(token), accountId, facts.applications)));
+    enrichD1ResourceNames(facts.applications, facts.d1Databases);
+    if (facts.d1Databases.length) visibility.push({ module: "d1", status: "complete", message: "D1 schema, table, and index information was collected." });
+  } catch (error) {
+    visibility.push({ module: "d1", status: "partial", message: messageFor(error, "D1 schema analysis could not be completed.") });
+  }
+
+  try {
+    facts.kvNamespaces.push(...(await collectKVAnalyses(client, accountId, facts.applications)));
+    if (facts.kvNamespaces.length) visibility.push({ module: "kv", status: "complete", message: "KV namespace information was collected." });
+  } catch (error) {
+    visibility.push({ module: "kv", status: "partial", message: messageFor(error, "KV analysis could not be completed.") });
+  }
+
+  try {
+    facts.aiBindings.push(...(await collectAIAnalyses(client, accountId, facts.applications)));
+    if (facts.aiBindings.length) visibility.push({ module: "ai", status: "complete", message: "Workers AI and AI Gateway information was collected." });
+  } catch (error) {
+    visibility.push({ module: "ai", status: "partial", message: messageFor(error, "AI analysis could not be completed.") });
+  }
+
+  try {
+    facts.vectorizeIndexes.push(...(await collectVectorizeAnalyses(client, accountId, facts.applications)));
+    if (facts.vectorizeIndexes.length) visibility.push({ module: "vectorize", status: "complete", message: "Vectorize index information was collected." });
+  } catch (error) {
+    visibility.push({ module: "vectorize", status: "partial", message: messageFor(error, "Vectorize analysis could not be completed.") });
+  }
+
+  try {
+    facts.durableObjects.push(...(await collectDurableObjectAnalyses(new CloudflareGraphqlClient(token), accountId, facts.applications)));
+    if (facts.durableObjects.length) visibility.push({ module: "durable_objects", status: facts.durableObjects.some((item) => item.metrics) ? "complete" : "partial", message: "Durable Object bindings and available metrics were collected." });
+  } catch (error) {
+    visibility.push({ module: "durable_objects", status: "partial", message: messageFor(error, "Durable Objects analysis could not be completed.") });
   }
 
   try {
@@ -142,6 +217,281 @@ export async function collectAccountFacts(token: string, accountId: string): Pro
   facts.limitCards.push(...buildLimitCards(facts));
   facts.bestPractices.push(...evaluateBestPractices(facts));
   return facts;
+}
+
+async function collectWorkers(client: CloudflareApiClient, accountId: string, zoneIds: string[]) {
+  try {
+    const workers = await client.list<WorkerBetaApi>(`/accounts/${accountId}/workers/workers`, { order_by: "updated_on", order: "desc" });
+    return Promise.all(workers.map(async (worker) => {
+      const bindingReferences = await collectWorkerBindingReferences(client, accountId, worker.id, worker.name);
+      return betaWorkerToFact(worker, bindingReferences);
+    }));
+  } catch {
+    const scripts = await client.list<WorkerScriptApi>(`/accounts/${accountId}/workers/scripts`);
+    const routes = await collectAllRoutes(client, zoneIds);
+    return Promise.all(scripts.map(async (script) => {
+      const name = script.id ?? script.script_name ?? "unknown-worker";
+      const scriptRoutes = routes.filter((route) => route.script === name);
+      const references: WorkerReferenceFact[] = scriptRoutes.map((route) => ({
+        type: "route",
+        id: route.id,
+        name: route.pattern,
+        metadata: { pattern: route.pattern, script: route.script },
+      }));
+      references.push(...(await collectWorkerBindingReferences(client, accountId, name, name)));
+      return {
+        id: name,
+        name,
+        compatibilityDate: script.compatibility_date,
+        hasObservability: undefined,
+        hasLogpush: undefined,
+        tags: [],
+        domains: [],
+        tailConsumers: [],
+        references,
+        routeCount: scriptRoutes.length,
+        broadRouteCount: scriptRoutes.filter((route) => route.pattern.endsWith("/*") || route.pattern === "*").length,
+        environmentVariables: 0,
+        createdOn: script.created_on,
+        updatedOn: script.modified_on,
+      } satisfies WorkerFact;
+    }));
+  }
+}
+
+async function collectWorkerBindingReferences(client: CloudflareApiClient, accountId: string, workerId: string, workerName: string) {
+  try {
+    const settings = (await client.get<WorkerSettingsApi>(`/accounts/${accountId}/workers/scripts/${encodeURIComponent(workerName)}/settings`)).result;
+    return bindingsToReferences(settings.bindings ?? [], "workers-script-settings");
+  } catch {
+    try {
+      const version = (await client.get<WorkerVersionApi>(`/accounts/${accountId}/workers/workers/${encodeURIComponent(workerId)}/versions/latest`)).result;
+      return bindingsToReferences(version.bindings ?? [], "workers-version-settings");
+    } catch {
+      return [];
+    }
+  }
+}
+
+function bindingsToReferences(bindings: WorkerBindingApi[], discoveredBy: string): WorkerReferenceFact[] {
+  return bindings
+    .map((binding) => bindingToReference(binding, discoveredBy))
+    .filter((reference): reference is WorkerReferenceFact => Boolean(reference));
+}
+
+function bindingToReference(binding: WorkerBindingApi, discoveredBy: string): WorkerReferenceFact | null {
+  if (!binding.type || !binding.name) return null;
+  const type = normalizeBindingType(binding.type);
+  const id = bindingResourceId(binding);
+  const name = bindingResourceName(binding, id);
+  return {
+    type,
+    id,
+    name: type === "durable_object" ? binding.class_name ?? name : name,
+    bindingName: binding.name,
+    metadata: { ...binding, discoveredBy },
+  };
+}
+
+function normalizeBindingType(type: string): WorkerReferenceFact["type"] {
+  switch (type) {
+    case "ai":
+    case "analytics_engine":
+    case "browser":
+    case "d1":
+    case "dispatch_namespace":
+    case "hyperdrive":
+    case "kv_namespace":
+    case "queue":
+    case "r2_bucket":
+    case "vectorize":
+    case "workflow":
+      return type;
+    case "plain_text":
+      return "environment_variable";
+    case "secret_text":
+      return "secret";
+    case "durable_object_namespace":
+      return "durable_object";
+    case "service":
+      return "service_binding";
+    default:
+      return "unknown_binding";
+  }
+}
+
+function bindingResourceId(binding: WorkerBindingApi) {
+  if (binding.type === "durable_object_namespace") return binding.namespace_id ?? binding.id ?? [binding.script_name, binding.class_name].filter(Boolean).join(":") ?? binding.name ?? "unknown";
+  return binding.database_id
+    ?? binding.id
+    ?? binding.namespace_id
+    ?? binding.workflow_name
+    ?? binding.bucket_name
+    ?? binding.queue_name
+    ?? binding.service
+    ?? binding.dataset
+    ?? binding.index_name
+    ?? binding.pipeline
+    ?? binding.namespace
+    ?? binding.name
+    ?? "unknown";
+}
+
+function bindingResourceName(binding: WorkerBindingApi, fallback: string) {
+  if (binding.type === "durable_object_namespace") return binding.class_name ?? binding.namespace ?? binding.namespace_id ?? fallback;
+  return binding.workflow_name
+    ?? binding.bucket_name
+    ?? binding.queue_name
+    ?? binding.service
+    ?? binding.dataset
+    ?? binding.index_name
+    ?? binding.pipeline
+    ?? binding.namespace
+    ?? binding.database_id
+    ?? binding.namespace_id
+    ?? fallback;
+}
+
+function betaWorkerToFact(worker: WorkerBetaApi, bindingReferences: WorkerReferenceFact[]): WorkerFact {
+  const references: WorkerReferenceFact[] = [...bindingReferences];
+  for (const domain of worker.references?.domains ?? []) {
+    references.push({ type: "domain", id: domain.id, name: domain.hostname, metadata: domain });
+  }
+  for (const queue of worker.references?.queues ?? []) {
+    references.push({ type: "queue", id: queue.queue_id, name: queue.queue_name, bindingName: queue.queue_name, metadata: queue });
+  }
+  for (const durableObject of worker.references?.durable_objects ?? []) {
+    references.push({ type: "durable_object", id: durableObject.namespace_id, name: durableObject.namespace_name, bindingName: durableObject.namespace_name, metadata: durableObject });
+  }
+  for (const boundWorker of worker.references?.workers ?? []) {
+    references.push({ type: "service_binding", id: boundWorker.id, name: boundWorker.name, bindingName: boundWorker.name, metadata: boundWorker });
+  }
+  for (const namespace of worker.references?.dispatch_namespace_outbounds ?? []) {
+    references.push({ type: "dispatch_namespace", id: namespace.namespace_id, name: namespace.namespace_name, bindingName: namespace.namespace_name, metadata: namespace });
+  }
+  for (const consumer of worker.tail_consumers ?? []) {
+    references.push({ type: "tail_consumer", id: consumer.name, name: consumer.name, metadata: consumer });
+  }
+  return {
+    id: worker.id,
+    name: worker.name,
+    hasObservability: Boolean(worker.observability?.enabled || worker.observability?.logs?.enabled || worker.observability?.traces?.enabled),
+    hasLogpush: worker.logpush,
+    tags: worker.tags ?? [],
+    domains: (worker.references?.domains ?? []).map((domain) => ({ id: domain.id, hostname: domain.hostname, zoneId: domain.zone_id, zoneName: domain.zone_name })),
+    tailConsumers: (worker.tail_consumers ?? []).map((consumer) => consumer.name),
+    references: dedupeReferences(references),
+    routeCount: (worker.references?.domains ?? []).length,
+    broadRouteCount: 0,
+    environmentVariables: 0,
+    createdOn: worker.created_on,
+    updatedOn: worker.updated_on,
+    deployedOn: worker.deployed_on,
+  };
+}
+
+function dedupeReferences(references: WorkerReferenceFact[]) {
+  const byKey = new Map<string, WorkerReferenceFact>();
+  for (const reference of references) {
+    const key = canonicalReferenceKey(reference);
+    const existing = byKey.get(key);
+    byKey.set(key, existing ? mergeReferences(existing, reference) : reference);
+  }
+  return Array.from(byKey.values());
+}
+
+function canonicalReferenceKey(reference: WorkerReferenceFact) {
+  if (reference.type !== "durable_object") return `${reference.type}:${reference.id}`;
+  const namespaceId = stringMetadata(reference.metadata, "namespace_id");
+  if (namespaceId) return `durable_object:${namespaceId}`;
+  const scriptName = stringMetadata(reference.metadata, "script_name") ?? stringMetadata(reference.metadata, "worker_name");
+  const className = stringMetadata(reference.metadata, "class_name") ?? reference.name;
+  return `durable_object:${[scriptName, className].filter(Boolean).join(":") || reference.id}`;
+}
+
+function mergeReferences(a: WorkerReferenceFact, b: WorkerReferenceFact): WorkerReferenceFact {
+  if (a.type !== "durable_object") return a;
+  const namespaceId = stringMetadata(a.metadata, "namespace_id") ?? stringMetadata(b.metadata, "namespace_id");
+  const className = stringMetadata(a.metadata, "class_name") ?? stringMetadata(b.metadata, "class_name");
+  const namespaceName = stringMetadata(a.metadata, "namespace_name") ?? stringMetadata(b.metadata, "namespace_name");
+  return {
+    type: "durable_object",
+    id: namespaceId ?? a.id ?? b.id,
+    name: className ?? namespaceName ?? a.name ?? b.name,
+    bindingName: a.bindingName ?? b.bindingName,
+    metadata: { ...b.metadata, ...a.metadata, namespace_id: namespaceId, class_name: className, namespace_name: namespaceName },
+  };
+}
+
+function stringMetadata(metadata: Record<string, unknown>, key: string) {
+  const value = metadata[key];
+  return typeof value === "string" && value ? value : undefined;
+}
+
+function buildApplications(accountId: string, workers: WorkerFact[]): DiscoveredApplication[] {
+  return workers.map((worker) => {
+    const workerNodeId = `worker:${worker.name}`;
+    const resources: ApplicationResourceFact[] = dedupeApplicationResources(worker.references.map((reference) => ({
+      resourceType: reference.type,
+      resourceId: reference.id,
+      resourceName: reference.name,
+      bindingName: reference.bindingName,
+      relationshipConfidence: reference.type === "route" ? "inferred" : "confirmed",
+      discoveredBy: reference.type === "route" ? "workers-routes-fallback" : "workers-beta-references",
+      metadata: reference.metadata,
+    })));
+    const nodes = [{ id: workerNodeId, label: worker.name, type: "worker" }];
+    const edges = [];
+    for (const resource of resources) {
+      const resourceNodeId = `${resource.resourceType}:${resource.resourceId}`;
+      nodes.push({ id: resourceNodeId, label: resource.resourceName, type: resource.resourceType });
+      edges.push({ from: workerNodeId, to: resourceNodeId, label: resource.bindingName ?? resource.resourceType, confidence: resource.relationshipConfidence });
+    }
+    return {
+      name: worker.name,
+      cloudflareAccountId: accountId,
+      primaryWorkerName: worker.name,
+      discoveryConfidence: "confirmed",
+      graph: { nodes, edges },
+      resources,
+      worker,
+    };
+  });
+}
+
+function dedupeApplicationResources(resources: ApplicationResourceFact[]) {
+  const byKey = new Map<string, ApplicationResourceFact>();
+  for (const resource of resources) {
+    const key = canonicalApplicationResourceKey(resource);
+    const existing = byKey.get(key);
+    byKey.set(key, existing ? mergeApplicationResources(existing, resource) : resource);
+  }
+  return Array.from(byKey.values());
+}
+
+function canonicalApplicationResourceKey(resource: ApplicationResourceFact) {
+  if (resource.resourceType !== "durable_object") return `${resource.resourceType}:${resource.resourceId}:${resource.bindingName ?? ""}`;
+  const namespaceId = stringMetadata(resource.metadata, "namespace_id");
+  if (namespaceId) return `durable_object:${namespaceId}`;
+  const scriptName = stringMetadata(resource.metadata, "script_name") ?? stringMetadata(resource.metadata, "worker_name");
+  const className = stringMetadata(resource.metadata, "class_name") ?? resource.resourceName;
+  return `durable_object:${[scriptName, className].filter(Boolean).join(":") || resource.resourceId}`;
+}
+
+function mergeApplicationResources(a: ApplicationResourceFact, b: ApplicationResourceFact): ApplicationResourceFact {
+  if (a.resourceType !== "durable_object") return a;
+  const namespaceId = stringMetadata(a.metadata, "namespace_id") ?? stringMetadata(b.metadata, "namespace_id");
+  const className = stringMetadata(a.metadata, "class_name") ?? stringMetadata(b.metadata, "class_name");
+  const namespaceName = stringMetadata(a.metadata, "namespace_name") ?? stringMetadata(b.metadata, "namespace_name");
+  return {
+    resourceType: "durable_object",
+    resourceId: namespaceId ?? a.resourceId,
+    resourceName: className ?? namespaceName ?? a.resourceName,
+    bindingName: a.bindingName ?? b.bindingName,
+    relationshipConfidence: a.relationshipConfidence === "confirmed" || b.relationshipConfidence === "confirmed" ? "confirmed" : a.relationshipConfidence,
+    discoveredBy: [a.discoveredBy, b.discoveredBy].filter((value, index, all) => all.indexOf(value) === index).join(","),
+    metadata: { ...b.metadata, ...a.metadata, namespace_id: namespaceId, class_name: className, namespace_name: namespaceName },
+  };
 }
 
 async function collectBillingInfo(client: CloudflareApiClient, accountId: string): Promise<BillingInfo> {

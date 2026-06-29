@@ -3,6 +3,7 @@ import type { AppEnv } from "./types";
 import { getSession } from "./auth/sessions";
 import { handleAuthRoutes } from "./routes/auth";
 import { handleAccounts } from "./routes/accounts";
+import { handleApplications } from "./routes/applications";
 import { handleAudits } from "./routes/audits";
 import { json, notFound } from "./lib/json";
 
@@ -29,6 +30,7 @@ export default {
     if (parts[0] === "accounts") {
       if (parts.length === 1) return handleAccounts(request, env, session, []);
       const accountId = parts[1];
+      if (parts[2] === "applications") return handleApplications(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "audits") return handleAudits(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "findings") return handleAudits(request, env, session, accountId, ["findings"]);
       return handleAccounts(request, env, session, parts.slice(1));

@@ -1,10 +1,10 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { getAgentByName } from "agents";
-import type { AppEnv, AuditFinding, AuditWorkflowInput, ProgressEvent } from "../types";
+import type { AppEnv, AuditFacts, AuditFinding, AuditWorkflowInput, ProgressEvent } from "../types";
 import { collectAccountFacts } from "../cloudflare/collectors/account";
 import { getAccessToken } from "../auth/oauth";
 import { evaluateRules } from "../audit/rule-engine";
-import { replaceFindings, updateRun, upsertModule, writeReportArtifact, writeSummary } from "../audit/repository";
+import { persistApplications, replaceFindings, updateRun, upsertModule, writeReportArtifact, writeSummary } from "../audit/repository";
 import { auditSessionAgentName } from "../agents/names";
 
 export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkflowInput> {
@@ -31,13 +31,14 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
 
       const token = await step.do("load_access_token", async () => getAccessToken(this.env, input.connectionId));
 
-      const facts = await step.do("collect_account_configuration", { retries: { limit: 2, delay: "5 seconds" } }, async () => {
+      const factsJson = await step.do("collect_account_configuration", async () => {
         await updateRun(this.env, input.runId, "running", "collect_account_configuration", 25);
         await upsertModule(this.env, input.runId, "security", "running", 25);
         await upsertModule(this.env, input.runId, "deployment", "running", 25);
         await notifyAgent(this.env, input, progress("collect_account_configuration", "security", 25, "Collecting zones, DNS, security settings, and Workers configuration"));
-        return collectAccountFacts(token, input.accountId);
+        return JSON.stringify(await collectAccountFacts(token, input.accountId));
       });
+      const facts = JSON.parse(factsJson) as AuditFacts;
 
       const findingsJson = await step.do("run_rules", async () => {
         await updateRun(this.env, input.runId, "running", "run_rules", 70);
@@ -46,8 +47,15 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
         return JSON.stringify(evaluated);
       });
       const findings = JSON.parse(findingsJson) as AuditFinding[];
+      const applicationsJson = await step.do("persist_applications", async () => {
+        await updateRun(this.env, input.runId, "running", "persist_applications", 78);
+        await notifyAgent(this.env, input, progress("persist_applications", "applications", 78, "Persisting discovered applications and resource graph", findings.length));
+        const persisted = await persistApplications(this.env, input.accountId, facts.applications);
+        return JSON.stringify(persisted);
+      });
+      const applications = JSON.parse(applicationsJson) as typeof facts.applications;
 
-      const summary = await step.do("score_results", async () => {
+      const summaryJson = await step.do("score_results", async () => {
         const bySeverity = findings.reduce<Record<string, number>>((acc, finding) => {
           acc[finding.severity] = (acc[finding.severity] ?? 0) + 1;
           return acc;
@@ -69,12 +77,19 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
             resourceName: finding.resourceName,
             recommendation: finding.recommendation,
           }));
-        return {
+        return JSON.stringify({
           score,
           findingsCount: findings.length,
           bySeverity,
           byCategory,
           topActions,
+          applications,
+          applicationsScanned: applications.length,
+          d1Databases: facts.d1Databases,
+          kvNamespaces: facts.kvNamespaces,
+          aiBindings: facts.aiBindings,
+          vectorizeIndexes: facts.vectorizeIndexes,
+          durableObjects: facts.durableObjects,
           zonesScanned: facts.zones.length,
           workersScanned: facts.workers.length,
           usageGraphs: facts.usageGraphs,
@@ -83,8 +98,9 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
           billing: facts.billing,
           bestPractices: facts.bestPractices,
           visibility: facts.visibility,
-        };
+        });
       });
+      const summary = JSON.parse(summaryJson) as Record<string, unknown> & { byCategory: Record<string, number> };
 
       await step.do("write_report", async () => {
         await replaceFindings(this.env, input.runId, findings);

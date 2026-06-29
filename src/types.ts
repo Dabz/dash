@@ -14,6 +14,159 @@ export type AccountConnection = {
   tokenExpiresAt?: string;
 };
 
+export type ApplicationResource = {
+  id: string;
+  applicationId: string;
+  resourceType: string;
+  resourceId: string;
+  resourceName: string;
+  bindingName?: string;
+  relationshipConfidence: "confirmed" | "inferred" | "manual";
+  discoveredBy: string;
+  metadata: Record<string, unknown>;
+  firstSeenAt: string;
+  lastSeenAt: string;
+};
+
+export type Application = {
+  id: string;
+  cloudflareAccountId: string;
+  name: string;
+  primaryWorkerName: string;
+  graph: {
+    nodes: Array<{ id: string; label: string; type: string }>;
+    edges: Array<{ from: string; to: string; label: string; confidence: "confirmed" | "inferred" | "manual" }>;
+  };
+  discoveryConfidence: "confirmed" | "inferred" | "manual";
+  resources: ApplicationResource[];
+  firstSeenAt: string;
+  lastSeenAt: string;
+};
+
+export type D1DatabaseAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  sizeBytes?: number;
+  sizeLimitBytes: number;
+  analytics?: D1Analytics;
+  tables: D1TableAnalysis[];
+  recommendations: D1Recommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type D1Analytics = {
+  readQueries: number;
+  writeQueries: number;
+  rowsRead: number;
+  rowsWritten: number;
+  avgQueryMs?: number;
+  p90QueryMs?: number;
+  topQueries: D1QueryInsight[];
+  notes: string[];
+};
+
+export type D1QueryInsight = {
+  query: string;
+  avgRowsRead?: number;
+  totalRowsRead?: number;
+  avgRowsWritten?: number;
+  totalRowsWritten?: number;
+  avgDurationMs?: number;
+  totalDurationMs?: number;
+  numberOfTimesRun?: number;
+  queryEfficiency?: number;
+};
+
+export type D1TableAnalysis = {
+  name: string;
+  columns: Array<{ name: string; type?: string; notNull: boolean; primaryKey: boolean }>;
+  indexes: Array<{ name: string; unique: boolean; columns: string[] }>;
+  foreignKeys: Array<{ from: string; table: string; to?: string }>;
+  rowCount?: number;
+};
+
+export type D1Recommendation = {
+  id: string;
+  severity: string;
+  table?: string;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+};
+
+export type ProductRecommendation = {
+  id: string;
+  severity: string;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+};
+
+export type KVNamespaceAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  keyCount?: number;
+  sampledKeys: Array<{ name: string; expiration?: number; hasMetadata: boolean }>;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type AIAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  gatewayCount?: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type VectorizeAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  dimensions?: number;
+  metric?: string;
+  vectorCount?: number;
+  vectorLimit: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type DurableObjectAnalysis = {
+  id: string;
+  name: string;
+  bindingNames: string[];
+  applicationNames: string[];
+  className?: string;
+  scriptName?: string;
+  metrics?: DurableObjectMetrics;
+  storageLimitBytes: number;
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type DurableObjectMetrics = {
+  scope: "account" | "namespace";
+  requests: number;
+  subrequests: number;
+  cpuTimeMs: number;
+  responseBodySizeBytes: number;
+  storedBytes?: number;
+};
+
 export type Finding = {
   id: string;
   auditRunId: string;
@@ -49,6 +202,13 @@ export type AuditRun = {
     byCategory?: Record<string, number>;
     zonesScanned?: number;
     workersScanned?: number;
+    applications?: Application[];
+    applicationsScanned?: number;
+    d1Databases?: D1DatabaseAnalysis[];
+    kvNamespaces?: KVNamespaceAnalysis[];
+    aiBindings?: AIAnalysis[];
+    vectorizeIndexes?: VectorizeAnalysis[];
+    durableObjects?: DurableObjectAnalysis[];
     usageGraphs?: UsageGraph[];
     limitCards?: LimitCard[];
     errorAnalytics?: ErrorAnalytics;

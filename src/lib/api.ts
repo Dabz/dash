@@ -1,4 +1,4 @@
-import type { AccountConnection, AuditRun, Finding, SessionResponse } from "../types";
+import type { AccountConnection, Application, AuditRun, Finding, SessionResponse } from "../types";
 
 export async function api<T>(path: string, init: RequestInit = {}) {
   const response = await fetch(path, {
@@ -26,6 +26,14 @@ export function getAccount(accountId: string) {
 
 export function listAudits(accountId: string) {
   return api<{ audits: AuditRun[] }>(`/api/accounts/${accountId}/audits`);
+}
+
+export function listApplications(accountId: string) {
+  return api<{ applications: Application[] }>(`/api/accounts/${accountId}/applications`);
+}
+
+export function getApplication(accountId: string, applicationId: string) {
+  return api<{ application: Application; audits: AuditRun[]; findings: Finding[] }>(`/api/accounts/${accountId}/applications/${applicationId}`);
 }
 
 export function getAudit(accountId: string, runId: string) {

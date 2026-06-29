@@ -37,6 +37,18 @@ export class CloudflareApiClient {
     return this.request<T>(url.toString());
   }
 
+  async post<T>(path: string, body: unknown, params: Record<string, string | number | boolean | undefined> = {}) {
+    const url = new URL(`${this.baseUrl}${path}`);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    return this.request<T>(url.toString(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+
   async list<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}) {
     const results: T[] = [];
     let page = 1;
@@ -50,13 +62,14 @@ export class CloudflareApiClient {
     return results;
   }
 
-  private async request<T>(url: string): Promise<CloudflareResult<T>> {
+  private async request<T>(url: string, init: RequestInit = {}): Promise<CloudflareResult<T>> {
     let lastError: unknown;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        const response = await fetch(url, {
-          headers: { authorization: `Bearer ${this.token}`, accept: "application/json" },
-        });
+        const headers = new Headers(init.headers);
+        headers.set("authorization", `Bearer ${this.token}`);
+        headers.set("accept", "application/json");
+        const response = await fetch(url, { ...init, headers });
         const data = (await response.json()) as CloudflareResult<T>;
         if (response.ok && data.success !== false) return data;
         if ((response.status === 429 || response.status >= 500) && attempt < 2) {

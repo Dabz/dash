@@ -1,4 +1,4 @@
-import type { AppEnv, AuditFinding, AuditStatus, ModuleStatus } from "../types";
+import type { AppEnv, AuditFinding, AuditStatus, DiscoveredApplication, ModuleStatus } from "../types";
 import { newId, nowIso } from "../lib/ids";
 
 type AuditRunRow = {
@@ -14,6 +14,31 @@ type AuditRunRow = {
   errorMessage?: string;
   summaryJson?: string;
   createdAt: string;
+};
+
+type ApplicationRow = {
+  id: string;
+  cloudflareAccountId: string;
+  name: string;
+  primaryWorkerName: string;
+  graphJson: string;
+  discoveryConfidence: "confirmed" | "inferred" | "manual";
+  firstSeenAt: string;
+  lastSeenAt: string;
+};
+
+type ApplicationResourceRow = {
+  id: string;
+  applicationId: string;
+  resourceType: string;
+  resourceId: string;
+  resourceName: string;
+  bindingName?: string;
+  relationshipConfidence: "confirmed" | "inferred" | "manual";
+  discoveredBy: string;
+  metadataJson: string;
+  firstSeenAt: string;
+  lastSeenAt: string;
 };
 
 export async function createAuditRun(env: AppEnv, input: { userId: string; connectionId: string; accountId: string }) {
@@ -90,6 +115,91 @@ export async function replaceFindings(env: AppEnv, runId: string, findings: Audi
 
 export async function writeSummary(env: AppEnv, runId: string, summary: Record<string, unknown>) {
   await env.DB.prepare("UPDATE audit_runs SET summary_json = ?, updated_at = ? WHERE id = ?").bind(JSON.stringify(summary), nowIso(), runId).run();
+}
+
+export async function persistApplications(env: AppEnv, accountId: string, applications: DiscoveredApplication[]) {
+  const now = nowIso();
+  const persisted: DiscoveredApplication[] = [];
+  for (const application of applications) {
+    const existing = await env.DB.prepare("SELECT id, first_seen_at as firstSeenAt FROM applications WHERE cloudflare_account_id = ? AND primary_worker_name = ?")
+      .bind(accountId, application.primaryWorkerName)
+      .first<{ id: string; firstSeenAt: string }>();
+    const applicationId = existing?.id ?? newId("app");
+    if (existing) {
+      await env.DB.prepare(
+        "UPDATE applications SET name = ?, graph_json = ?, discovery_confidence = ?, last_seen_at = ?, updated_at = ? WHERE id = ?",
+      ).bind(application.name, JSON.stringify(application.graph), application.discoveryConfidence, now, now, applicationId).run();
+    } else {
+      await env.DB.prepare(
+        "INSERT INTO applications (id, cloudflare_account_id, name, primary_worker_name, graph_json, discovery_confidence, manual_override_json, first_seen_at, last_seen_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?, ?, ?)",
+      ).bind(applicationId, accountId, application.name, application.primaryWorkerName, JSON.stringify(application.graph), application.discoveryConfidence, now, now, now, now).run();
+    }
+
+    await env.DB.prepare("DELETE FROM application_resources WHERE application_id = ?").bind(applicationId).run();
+
+    for (const resource of application.resources) {
+      await env.DB.prepare(
+        "INSERT INTO application_resources (id, application_id, resource_type, resource_id, resource_name, binding_name, relationship_confidence, discovered_by, metadata_json, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(
+        newId("res"),
+        applicationId,
+        resource.resourceType,
+        resource.resourceId,
+        resource.resourceName,
+        resource.bindingName ?? "",
+        resource.relationshipConfidence,
+        resource.discoveredBy,
+        JSON.stringify(resource.metadata),
+        now,
+        now,
+      ).run();
+    }
+    persisted.push({ ...application, id: applicationId });
+  }
+  return persisted;
+}
+
+export async function listApplications(env: AppEnv, accountId: string) {
+  const rows = await env.DB.prepare(
+    "SELECT id, cloudflare_account_id as cloudflareAccountId, name, primary_worker_name as primaryWorkerName, graph_json as graphJson, discovery_confidence as discoveryConfidence, first_seen_at as firstSeenAt, last_seen_at as lastSeenAt FROM applications WHERE cloudflare_account_id = ? ORDER BY updated_at DESC",
+  ).bind(accountId).all<ApplicationRow>();
+  return Promise.all(rows.results.map((row) => hydrateApplication(env, row)));
+}
+
+export async function getApplication(env: AppEnv, accountId: string, applicationId: string) {
+  const row = await env.DB.prepare(
+    "SELECT id, cloudflare_account_id as cloudflareAccountId, name, primary_worker_name as primaryWorkerName, graph_json as graphJson, discovery_confidence as discoveryConfidence, first_seen_at as firstSeenAt, last_seen_at as lastSeenAt FROM applications WHERE cloudflare_account_id = ? AND id = ?",
+  ).bind(accountId, applicationId).first<ApplicationRow>();
+  return row ? hydrateApplication(env, row) : null;
+}
+
+async function hydrateApplication(env: AppEnv, row: ApplicationRow) {
+  const resources = await env.DB.prepare(
+    "SELECT id, application_id as applicationId, resource_type as resourceType, resource_id as resourceId, resource_name as resourceName, binding_name as bindingName, relationship_confidence as relationshipConfidence, discovered_by as discoveredBy, metadata_json as metadataJson, first_seen_at as firstSeenAt, last_seen_at as lastSeenAt FROM application_resources WHERE application_id = ? ORDER BY resource_type, resource_name",
+  ).bind(row.id).all<ApplicationResourceRow>();
+  return {
+    id: row.id,
+    cloudflareAccountId: row.cloudflareAccountId,
+    name: row.name,
+    primaryWorkerName: row.primaryWorkerName,
+    graph: JSON.parse(row.graphJson) as unknown,
+    discoveryConfidence: row.discoveryConfidence,
+    firstSeenAt: row.firstSeenAt,
+    lastSeenAt: row.lastSeenAt,
+    resources: resources.results.map((resource) => ({
+      id: resource.id,
+      applicationId: resource.applicationId,
+      resourceType: resource.resourceType,
+      resourceId: resource.resourceId,
+      resourceName: resource.resourceName,
+      bindingName: resource.bindingName || undefined,
+      relationshipConfidence: resource.relationshipConfidence,
+      discoveredBy: resource.discoveredBy,
+      metadata: JSON.parse(resource.metadataJson || "{}") as Record<string, unknown>,
+      firstSeenAt: resource.firstSeenAt,
+      lastSeenAt: resource.lastSeenAt,
+    })),
+  };
 }
 
 export async function getAuditRun(env: AppEnv, userId: string, accountId: string, runId: string) {
