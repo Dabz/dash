@@ -23,6 +23,7 @@ export function displayResourceType(type: string) {
     hyperdrive: "Hyperdrive",
     analytics_engine: "Analytics Engine",
     ai: "Workers AI",
+    ai_gateway: "AI Gateway",
     browser: "Browser Rendering",
     secret: "Secret",
     environment_variable: "Environment Variable",

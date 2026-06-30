@@ -3,7 +3,9 @@ import { Layout } from "./components/Layout";
 import { Accounts } from "./pages/Accounts";
 import { Home, Login } from "./pages/Home";
 import { LimitsPage, PrimaryLimitsPage } from "./pages/Limits";
+import { PrimaryProductListPage, ProductListPage } from "./pages/products/ProductList";
 import { FindingsPage, PrimaryRecommendationsPage } from "./pages/Recommendations";
+import { RecentsPage } from "./pages/Recents";
 import { Settings } from "./pages/Settings";
 import { AccountOverview } from "./pages/account/AccountOverview";
 import { AccountApplicationDetailPage, ApplicationDetailPage } from "./pages/applications/ApplicationDetail";
@@ -25,10 +27,15 @@ const router = createBrowserRouter([
       { path: "applications/:applicationId/d1/:databaseId", element: <D1DetailPage /> },
       { path: "applications/:applicationId/kv/:resourceId", element: <ProductDetailPage product="kv" /> },
       { path: "applications/:applicationId/ai/:resourceId", element: <ProductDetailPage product="ai" /> },
+      { path: "applications/:applicationId/ai-gateway/:resourceId", element: <ProductDetailPage product="ai-gateway" /> },
       { path: "applications/:applicationId/vectorize/:resourceId", element: <ProductDetailPage product="vectorize" /> },
       { path: "applications/:applicationId/durable-objects/:resourceId", element: <ProductDetailPage product="durable-objects" /> },
+      { path: "d1", element: <PrimaryProductListPage product="d1" /> },
+      { path: "kv", element: <PrimaryProductListPage product="kv" /> },
+      { path: "ai-gateway", element: <PrimaryProductListPage product="ai-gateway" /> },
       { path: "limits", element: <PrimaryLimitsPage /> },
       { path: "recommendations", element: <PrimaryRecommendationsPage /> },
+      { path: "recents", element: <RecentsPage /> },
       { path: "audits", element: <PrimaryAuditsPage /> },
       { path: "audits/new", element: <PrimaryNewAudit /> },
       { path: "audits/:runId", element: <PrimaryAuditDetail /> },
@@ -40,8 +47,12 @@ const router = createBrowserRouter([
       { path: "accounts/:accountId/applications/:applicationId/d1/:databaseId", element: <AccountD1DetailPage /> },
       { path: "accounts/:accountId/applications/:applicationId/kv/:resourceId", element: <AccountProductDetailPage product="kv" /> },
       { path: "accounts/:accountId/applications/:applicationId/ai/:resourceId", element: <AccountProductDetailPage product="ai" /> },
+      { path: "accounts/:accountId/applications/:applicationId/ai-gateway/:resourceId", element: <AccountProductDetailPage product="ai-gateway" /> },
       { path: "accounts/:accountId/applications/:applicationId/vectorize/:resourceId", element: <AccountProductDetailPage product="vectorize" /> },
       { path: "accounts/:accountId/applications/:applicationId/durable-objects/:resourceId", element: <AccountProductDetailPage product="durable-objects" /> },
+      { path: "accounts/:accountId/d1", element: <ProductListPage product="d1" /> },
+      { path: "accounts/:accountId/kv", element: <ProductListPage product="kv" /> },
+      { path: "accounts/:accountId/ai-gateway", element: <ProductListPage product="ai-gateway" /> },
       { path: "accounts/:accountId/limits", element: <LimitsPage /> },
       { path: "accounts/:accountId/audits", element: <AccountAuditsRoute /> },
       { path: "accounts/:accountId/audits/new", element: <NewAudit /> },

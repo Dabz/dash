@@ -88,6 +88,7 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
           d1Databases: facts.d1Databases,
           kvNamespaces: facts.kvNamespaces,
           aiBindings: facts.aiBindings,
+          aiGateways: facts.aiGateways,
           vectorizeIndexes: facts.vectorizeIndexes,
           durableObjects: facts.durableObjects,
           zonesScanned: facts.zones.length,

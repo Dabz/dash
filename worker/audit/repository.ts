@@ -173,6 +173,75 @@ export async function getApplication(env: AppEnv, accountId: string, application
   return row ? hydrateApplication(env, row) : null;
 }
 
+export async function listProductInstances(env: AppEnv, accountId: string, resourceType: string) {
+  const latestSummary = resourceType === "d1" ? await latestAuditSummary(env, accountId) : undefined;
+  const d1ById = new Map((latestSummary?.d1Databases ?? []).map((database) => [database.id, database]));
+  const rows = await env.DB.prepare(
+    `SELECT
+       ar.id,
+       ar.application_id as applicationId,
+       ar.resource_type as resourceType,
+       ar.resource_id as resourceId,
+       ar.resource_name as resourceName,
+       ar.binding_name as bindingName,
+       ar.relationship_confidence as relationshipConfidence,
+       ar.discovered_by as discoveredBy,
+       ar.metadata_json as metadataJson,
+       ar.first_seen_at as firstSeenAt,
+       ar.last_seen_at as lastSeenAt,
+       a.name as applicationName,
+       a.primary_worker_name as primaryWorkerName
+     FROM application_resources ar
+     JOIN applications a ON a.id = ar.application_id
+     WHERE a.cloudflare_account_id = ? AND ar.resource_type = ?
+     ORDER BY ar.resource_name, a.name`,
+  ).bind(accountId, resourceType).all<ApplicationResourceRow & { applicationName: string; primaryWorkerName: string }>();
+  return rows.results.map((resource) => {
+    const d1 = d1ById.get(resource.resourceId);
+    const metadata = JSON.parse(resource.metadataJson || "{}") as Record<string, unknown>;
+    return {
+      id: resource.id,
+      applicationId: resource.applicationId,
+      applicationName: resource.applicationName,
+      primaryWorkerName: resource.primaryWorkerName,
+      resourceType: resource.resourceType,
+      resourceId: resource.resourceId,
+      resourceName: d1?.name ?? resource.resourceName,
+      bindingName: resource.bindingName || undefined,
+      relationshipConfidence: resource.relationshipConfidence,
+      discoveredBy: resource.discoveredBy,
+      metadata: d1 ? { ...metadata, tableCount: d1.tables.length, queryCount: (d1.analytics?.readQueries ?? 0) + (d1.analytics?.writeQueries ?? 0), sizeBytes: d1.sizeBytes } : metadata,
+      firstSeenAt: resource.firstSeenAt,
+      lastSeenAt: resource.lastSeenAt,
+    };
+  });
+}
+
+export async function listAIGatewayInstances(env: AppEnv, accountId: string) {
+  const latestSummary = await latestAuditSummary(env, accountId);
+  const aiApplication = latestSummary.applications?.find((application) => application.resources.some((resource) => resource.resourceType === "ai"));
+  const now = nowIso();
+  return (latestSummary.aiGateways ?? []).map((gateway) => ({
+    id: gateway.id,
+    applicationId: aiApplication?.id,
+    applicationName: aiApplication?.name,
+    primaryWorkerName: aiApplication?.primaryWorkerName,
+    resourceType: "ai_gateway",
+    resourceId: gateway.id,
+    resourceName: gateway.name,
+    metadata: gateway,
+    firstSeenAt: gateway.createdAt ?? now,
+    lastSeenAt: gateway.updatedAt ?? gateway.createdAt ?? now,
+  }));
+}
+
+async function latestAuditSummary(env: AppEnv, accountId: string) {
+  const row = await env.DB.prepare(
+    "SELECT summary_json as summaryJson FROM audit_runs WHERE cloudflare_account_id = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(accountId).first<{ summaryJson?: string }>();
+  return JSON.parse(row?.summaryJson ?? "{}") as { applications?: Array<{ id: string; name: string; primaryWorkerName: string; resources: Array<{ resourceType: string }> }>; aiGateways?: Array<{ id: string; name: string; createdAt?: string; updatedAt?: string }>; d1Databases?: Array<{ id: string; name: string; sizeBytes?: number; analytics?: { readQueries: number; writeQueries: number }; tables: unknown[] }> };
+}
+
 async function hydrateApplication(env: AppEnv, row: ApplicationRow) {
   const resources = await env.DB.prepare(
     "SELECT id, application_id as applicationId, resource_type as resourceType, resource_id as resourceId, resource_name as resourceName, binding_name as bindingName, relationship_confidence as relationshipConfidence, discovered_by as discoveredBy, metadata_json as metadataJson, first_seen_at as firstSeenAt, last_seen_at as lastSeenAt FROM application_resources WHERE application_id = ? ORDER BY resource_type, resource_name",

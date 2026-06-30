@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { EmptyState, StatusCard } from "../components/LoadingStates";
 import { Findings } from "../components/ReportComponents";
 import { usePrimaryAccount } from "../hooks/usePrimaryAccount";
-import { listApplications, listFindings } from "../lib/api";
+import { getAudit, listApplications, listAudits, listFindings } from "../lib/api";
 import type { Application, Finding } from "../types";
 
 export function FindingsPage() {
@@ -24,6 +24,6 @@ export function PrimaryRecommendationsPage() {
 function RecommendationsForAccount({ accountId }: { accountId: string }) {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
-  useEffect(() => { listFindings(accountId).then((data) => setFindings(data.findings)); listApplications(accountId).then((data) => setApplications(data.applications)).catch(() => setApplications([])); }, [accountId]);
-  return <section><div className="section-heading"><h1>Recommendations</h1><p>All open recommendations across audits for this Cloudflare account.</p></div><Findings findings={findings} applications={applications} accountId={accountId} primary /></section>;
+  useEffect(() => { listAudits(accountId).then((data) => { const latest = data.audits[0]; if (!latest) { setFindings([]); setApplications([]); return; } getAudit(accountId, latest.id).then((detail) => { setFindings(detail.audit.findings ?? []); setApplications(detail.audit.summary?.applications ?? []); }); }); }, [accountId]);
+  return <section><div className="section-heading"><h1>Recommendations</h1><p>Recommendations from the latest audit for this Cloudflare account.</p></div><Findings findings={findings} applications={applications} accountId={accountId} primary /></section>;
 }

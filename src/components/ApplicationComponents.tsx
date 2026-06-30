@@ -1,11 +1,43 @@
 import { Link } from "react-router";
 import type { Application } from "../types";
+import type { ApplicationRecommendationCounts } from "../utils/applicationRecommendations";
 import { displayResourceType } from "../utils/display";
 import { type ProductKind, productResourceHref } from "../utils/productRoutes";
 
 export function ApplicationCard({ application, accountId, primary }: { application: Application; accountId: string; primary: boolean }) {
   const href = primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`;
   return <Link className="card application-card" to={href}><span>{application.discoveryConfidence}</span><strong>{application.name}</strong><p>{application.resources.length} resources · {application.graph.edges.length} relationships</p></Link>;
+}
+
+export function ApplicationTable({ applications, accountId, primary, recommendationCounts = {}, emptyText = "No applications found." }: { applications: Application[]; accountId: string; primary: boolean; recommendationCounts?: ApplicationRecommendationCounts; emptyText?: string }) {
+  return (
+    <div className="data-table-wrap">
+      <table className="data-table application-table">
+        <thead>
+          <tr><th>Name</th><th>Primary Worker</th><th>Recommendations</th><th>High+</th><th>Resources</th><th>Confidence</th><th>Last Seen</th></tr>
+        </thead>
+        <tbody>
+          {applications.length ? applications.map((application) => <ApplicationTableRow application={application} accountId={accountId} primary={primary} recommendationCounts={recommendationCounts} key={application.id} />) : <tr><td colSpan={7}>{emptyText}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ApplicationTableRow({ application, accountId, primary, recommendationCounts }: { application: Application; accountId: string; primary: boolean; recommendationCounts: ApplicationRecommendationCounts }) {
+  const href = primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`;
+  const counts = recommendationCounts[application.id] ?? { total: 0, highOrMore: 0 };
+  return (
+    <tr>
+      <td><Link to={href}>{application.name}</Link></td>
+      <td className="truncate-cell"><span>{application.primaryWorkerName}</span></td>
+      <td>{counts.total}</td>
+      <td>{counts.highOrMore}</td>
+      <td>{application.resources.length}</td>
+      <td>{application.discoveryConfidence}</td>
+      <td>{formatDate(application.lastSeenAt)}</td>
+    </tr>
+  );
 }
 
 export function ApplicationGraph({ application }: { application: Application }) {
@@ -54,6 +86,12 @@ function durableObjectKey(resource: Application["resources"][number]) {
   const scriptName = typeof metadata.script_name === "string" ? metadata.script_name : typeof metadata.worker_name === "string" ? metadata.worker_name : undefined;
   const className = typeof metadata.class_name === "string" ? metadata.class_name : resource.resourceName;
   return `durable_object:${namespaceId ?? [scriptName, className].filter(Boolean).join(":") ?? resource.resourceId}`;
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "--";
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }
 
 function ProductNavSection({ title, product, resources, application, accountId, primary, active }: { title: string; product: ProductKind; resources: Application["resources"]; application: Application; accountId: string; primary: boolean; active: string }) {

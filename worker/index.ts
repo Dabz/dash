@@ -5,6 +5,7 @@ import { handleAuthRoutes } from "./routes/auth";
 import { handleAccounts } from "./routes/accounts";
 import { handleApplications } from "./routes/applications";
 import { handleAudits } from "./routes/audits";
+import { handleProducts } from "./routes/products";
 import { json, notFound } from "./lib/json";
 
 export { AuditSessionAgent } from "./agents/audit-session-agent";
@@ -33,6 +34,7 @@ export default {
       if (parts[2] === "applications") return handleApplications(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "audits") return handleAudits(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "findings") return handleAudits(request, env, session, accountId, ["findings"]);
+      if (parts[2] === "products") return handleProducts(request, env, session, accountId, parts.slice(3));
       return handleAccounts(request, env, session, parts.slice(1));
     }
 

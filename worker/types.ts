@@ -69,6 +69,7 @@ export type AuditFacts = {
   d1Databases: D1DatabaseAnalysis[];
   kvNamespaces: KVNamespaceAnalysis[];
   aiBindings: AIAnalysis[];
+  aiGateways: AIGatewayAnalysis[];
   vectorizeIndexes: VectorizeAnalysis[];
   durableObjects: DurableObjectAnalysis[];
   bestPractices: BestPracticeCheck[];
@@ -309,6 +310,24 @@ export type AIAnalysis = {
   bindingNames: string[];
   applicationNames: string[];
   gatewayCount?: number;
+  gateways: AIGatewayAnalysis[];
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type AIGatewayAnalysis = {
+  id: string;
+  name: string;
+  slug?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  loggingEnabled?: boolean;
+  cachingEnabled?: boolean;
+  rateLimitingEnabled?: boolean;
+  spendLimitsEnabled?: boolean;
+  unifiedBillingEnabled?: boolean;
+  metadata: Record<string, unknown>;
   recommendations: ProductRecommendation[];
   visibility: "complete" | "partial" | "failed";
   notes: string[];

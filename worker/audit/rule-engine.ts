@@ -68,6 +68,7 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
 
   for (const check of facts.bestPractices) {
     if (check.status !== "warning" && check.status !== "failed") continue;
+    const compatibilityDateEvidence = check.title === "Use a recent Workers compatibility date" ? workerCompatibilityEvidence(facts, check.resourceName) : {};
     findings.push(await makeFinding({
       auditRunId,
       moduleKey: "best_practices",
@@ -79,7 +80,7 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
       resourceName: check.resourceName,
       title: check.title,
       description: "DashDoctor compared this account against Cloudflare best-practice guidance from the Cloudflare skills repository and detected an improvement opportunity.",
-      evidence: { status: check.status, category: check.category, source: check.sourceUrl },
+      evidence: { status: check.status, category: check.category, source: check.sourceUrl, ...compatibilityDateEvidence },
       recommendation: check.recommendation,
       docsUrl: check.sourceUrl,
     }));
@@ -122,7 +123,7 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
     }
   }
 
-  for (const product of [...facts.kvNamespaces, ...facts.aiBindings, ...facts.vectorizeIndexes, ...facts.durableObjects]) {
+  for (const product of [...facts.kvNamespaces, ...facts.aiBindings, ...facts.aiGateways, ...facts.vectorizeIndexes, ...facts.durableObjects]) {
     for (const recommendation of product.recommendations) {
       findings.push(await makeFinding({
         auditRunId,
@@ -237,7 +238,7 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
         resourceName: worker.name,
         title: "Worker compatibility date is old",
         description: "Old compatibility dates can miss runtime improvements and make future upgrades harder.",
-        evidence: { compatibilityDate: worker.compatibilityDate },
+        evidence: { compatibilityDate: worker.compatibilityDate, latestCompatibilityDate: latestCompatibilityDate() },
         recommendation: "Test the Worker with a recent compatibility date and update it during the next deployment cycle.",
         docsUrl: "https://developers.cloudflare.com/workers/configuration/compatibility-dates/",
       }));
@@ -298,24 +299,33 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
   return findings;
 }
 
-function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
+function latestCompatibilityDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function workerCompatibilityEvidence(facts: AuditFacts, workerName: string) {
+  const worker = facts.workers.find((item) => item.name === workerName);
+  return { compatibilityDate: worker?.compatibilityDate, latestCompatibilityDate: latestCompatibilityDate() };
+}
+
+function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
   if ("sampledKeys" in product) return "kv";
-  if ("gatewayCount" in product) return "ai";
+  if ("gatewayCount" in product || "loggingEnabled" in product) return "ai";
   if ("vectorLimit" in product) return "vectorize";
   if ("storageLimitBytes" in product) return "durable_objects";
   return "deployment";
 }
 
-function productFindingCategory(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
-  if ("gatewayCount" in product) return "cost";
+function productFindingCategory(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
+  if ("gatewayCount" in product || "loggingEnabled" in product) return "cost";
   if ("vectorLimit" in product) return "limits";
   if ("sampledKeys" in product) return "maintainability";
   return "reliability";
 }
 
-function productDocsUrl(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[] }) {
+function productDocsUrl(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
   if ("sampledKeys" in product) return "https://developers.cloudflare.com/kv/";
-  if ("gatewayCount" in product) return "https://developers.cloudflare.com/ai-gateway/";
+  if ("gatewayCount" in product || "loggingEnabled" in product) return "https://developers.cloudflare.com/ai-gateway/";
   if ("vectorLimit" in product) return "https://developers.cloudflare.com/vectorize/";
   if ("storageLimitBytes" in product) return "https://developers.cloudflare.com/durable-objects/";
   return undefined;

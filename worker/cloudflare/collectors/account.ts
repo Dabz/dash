@@ -2,7 +2,7 @@ import type { ApplicationResourceFact, AuditFacts, BestPracticeCheck, BillingInf
 import { planLimit } from "../../audit/limits-catalog";
 import { CloudflareGraphqlClient } from "../graphql-client";
 import { CloudflareApiClient } from "../rest-client";
-import { collectAIAnalyses } from "./ai";
+import { collectAIGatewayAnalyses, collectAIAnalyses } from "./ai";
 import { collectD1Analyses, enrichD1ResourceNames } from "./d1";
 import { collectDurableObjectAnalyses } from "./durable-objects";
 import { collectKVAnalyses } from "./kv";
@@ -74,7 +74,7 @@ type SubscriptionApi = {
 export async function collectAccountFacts(token: string, accountId: string): Promise<AuditFacts> {
   const client = new CloudflareApiClient(token);
   const visibility: VisibilityFact[] = [];
-  const facts: AuditFacts = { applications: [], zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], d1Databases: [], kvNamespaces: [], aiBindings: [], vectorizeIndexes: [], durableObjects: [], bestPractices: [], visibility };
+  const facts: AuditFacts = { applications: [], zones: [], workers: [], usage: [], usageGraphs: [], limitCards: [], d1Databases: [], kvNamespaces: [], aiBindings: [], aiGateways: [], vectorizeIndexes: [], durableObjects: [], bestPractices: [], visibility };
 
   try {
     const account = await client.get<AccountApi>(`/accounts/${accountId}`);
@@ -141,8 +141,9 @@ export async function collectAccountFacts(token: string, accountId: string): Pro
   }
 
   try {
-    facts.aiBindings.push(...(await collectAIAnalyses(client, accountId, facts.applications)));
-    if (facts.aiBindings.length) visibility.push({ module: "ai", status: "complete", message: "Workers AI and AI Gateway information was collected." });
+    facts.aiGateways.push(...(await collectAIGatewayAnalyses(client, accountId)));
+    facts.aiBindings.push(...(await collectAIAnalyses(client, accountId, facts.applications, facts.aiGateways)));
+    if (facts.aiBindings.length || facts.aiGateways.length) visibility.push({ module: "ai", status: "complete", message: "Workers AI and AI Gateway information was collected." });
   } catch (error) {
     visibility.push({ module: "ai", status: "partial", message: messageFor(error, "AI analysis could not be completed.") });
   }

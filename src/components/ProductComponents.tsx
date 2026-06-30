@@ -1,8 +1,8 @@
-import type { AIAnalysis, DurableObjectAnalysis, KVNamespaceAnalysis, ProductRecommendation, VectorizeAnalysis } from "../types";
+import type { AIGatewayAnalysis, AIAnalysis, DurableObjectAnalysis, KVNamespaceAnalysis, ProductRecommendation, VectorizeAnalysis } from "../types";
 import { formatNumber } from "../utils/display";
 import type { ProductKind } from "../utils/productRoutes";
 
-export type ProductAnalysis = KVNamespaceAnalysis | AIAnalysis | VectorizeAnalysis | DurableObjectAnalysis;
+export type ProductAnalysis = KVNamespaceAnalysis | AIAnalysis | AIGatewayAnalysis | VectorizeAnalysis | DurableObjectAnalysis;
 
 export function ProductOverview({ product, analysis }: { product: ProductKind; analysis: ProductAnalysis }) {
   const metrics = productMetrics(product, analysis);
@@ -14,6 +14,22 @@ export function ProductRecommendations({ recommendations }: { recommendations: P
   return <div className="card"><h2>Product recommendations</h2>{recommendations.map((recommendation) => <article className="finding" key={recommendation.id}><span className={`badge ${recommendation.severity}`}>{recommendation.severity}</span><h3>{recommendation.title}</h3><p>{recommendation.description}</p><p><strong>Recommendation:</strong> {recommendation.recommendation}</p></article>)}</div>;
 }
 
+export function AIGatewayDetails({ gateways }: { gateways: AIGatewayAnalysis[] }) {
+  if (!gateways.length) return null;
+  return (
+    <div className="card">
+      <h2>AI Gateway</h2>
+      <p>Gateway controls observed during the latest audit.</p>
+      <div className="data-table-wrap">
+        <table className="data-table ai-gateway-table">
+          <thead><tr><th>Name</th><th>Gateway ID</th><th>Logging</th><th>Caching</th><th>Rate Limits</th><th>Spend Limits</th><th>Updated At</th></tr></thead>
+          <tbody>{gateways.map((gateway) => <tr key={gateway.id}><td>{gateway.name}</td><td className="truncate-cell"><span>{gateway.id}</span></td><td>{displayBoolean(gateway.loggingEnabled)}</td><td>{displayBoolean(gateway.cachingEnabled)}</td><td>{displayBoolean(gateway.rateLimitingEnabled)}</td><td>{displayBoolean(gateway.spendLimitsEnabled)}</td><td>{formatDate(gateway.updatedAt ?? gateway.createdAt)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
   if (product === "kv") {
     const kv = analysis as KVNamespaceAnalysis;
@@ -22,6 +38,10 @@ function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
   if (product === "ai") {
     const ai = analysis as AIAnalysis;
     return [{ label: "Gateways", value: ai.gatewayCount?.toString() ?? "--" }, { label: "Applications", value: ai.applicationNames.length.toString() }, { label: "Recommendations", value: ai.recommendations.length.toString() }, { label: "Visibility", value: ai.visibility }];
+  }
+  if (product === "ai-gateway") {
+    const gateway = analysis as AIGatewayAnalysis;
+    return [{ label: "Logging", value: displayBoolean(gateway.loggingEnabled) }, { label: "Caching", value: displayBoolean(gateway.cachingEnabled) }, { label: "Rate limits", value: displayBoolean(gateway.rateLimitingEnabled) }, { label: "Spend limits", value: displayBoolean(gateway.spendLimitsEnabled) }];
   }
   if (product === "vectorize") {
     const vectorize = analysis as VectorizeAnalysis;
@@ -33,4 +53,16 @@ function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
     { label: "CPU time", value: durable.metrics ? `${formatNumber(durable.metrics.cpuTimeMs)}ms` : "--" },
     { label: "Storage", value: durable.metrics?.storedBytes === undefined ? "--" : `${((durable.metrics.storedBytes / durable.storageLimitBytes) * 100).toFixed(1)}%` },
   ];
+}
+
+function displayBoolean(value?: boolean) {
+  if (value === undefined) return "--";
+  return value ? "On" : "Off";
+}
+
+function formatDate(value?: string) {
+  if (!value) return "--";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
 }

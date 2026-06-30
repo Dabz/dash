@@ -1,4 +1,4 @@
-import type { AccountConnection, Application, AuditRun, Finding, SessionResponse } from "../types";
+import type { AccountConnection, AIGatewayProductInstance, Application, AuditRun, Finding, ProductInstance, SessionResponse } from "../types";
 
 export async function api<T>(path: string, init: RequestInit = {}) {
   const response = await fetch(path, {
@@ -34,6 +34,10 @@ export function listApplications(accountId: string) {
 
 export function getApplication(accountId: string, applicationId: string) {
   return api<{ application: Application; audits: AuditRun[]; findings: Finding[] }>(`/api/accounts/${accountId}/applications/${applicationId}`);
+}
+
+export function listProductInstances(accountId: string, product: "ai-gateway" | "d1" | "kv") {
+  return api<{ product: string; instances: Array<ProductInstance | AIGatewayProductInstance> }>(`/api/accounts/${accountId}/products/${product}`);
 }
 
 export function getAudit(accountId: string, runId: string) {

@@ -2,6 +2,7 @@ import type { DiscoveredApplication, KVNamespaceAnalysis, ProductRecommendation 
 import { CloudflareApiClient } from "../rest-client";
 
 type KVKey = { name: string; expiration?: number; metadata?: unknown };
+type KVKeysResponse = KVKey[] | { keys?: KVKey[]; list_complete?: boolean };
 
 export async function collectKVAnalyses(client: CloudflareApiClient, accountId: string, applications: DiscoveredApplication[]) {
   const usage = collectResourceUsage(applications, "kv_namespace");
@@ -17,10 +18,11 @@ async function collectKVAnalysis(client: CloudflareApiClient, accountId: string,
   let sampledKeys: Array<{ name: string; expiration?: number; hasMetadata: boolean }> = [];
   let keyCount: number | undefined;
   try {
-    const keys = (await client.get<{ keys?: KVKey[]; list_complete?: boolean }>(`/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/keys`, { limit: 100 })).result;
-    sampledKeys = (keys.keys ?? []).map((key) => ({ name: key.name, expiration: key.expiration, hasMetadata: key.metadata !== undefined && key.metadata !== null }));
+    const keysResponse = (await client.get<KVKeysResponse>(`/accounts/${accountId}/storage/kv/namespaces/${namespaceId}/keys`, { limit: 100 })).result;
+    const keys = Array.isArray(keysResponse) ? keysResponse : keysResponse.keys ?? [];
+    sampledKeys = keys.map((key) => ({ name: key.name, expiration: key.expiration, hasMetadata: key.metadata !== undefined && key.metadata !== null }));
     keyCount = sampledKeys.length;
-    if (keys.list_complete === false) notes.push("KV namespace has more than 100 keys; key count is sampled and not exact.");
+    if (!Array.isArray(keysResponse) && keysResponse.list_complete === false) notes.push("KV namespace has more than 100 keys; key count is sampled and not exact.");
   } catch (error) {
     notes.push(messageFor(error, "KV key sampling could not be collected."));
   }

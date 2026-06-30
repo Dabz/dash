@@ -28,6 +28,24 @@ export type ApplicationResource = {
   lastSeenAt: string;
 };
 
+export type ProductInstance = ApplicationResource & {
+  applicationName: string;
+  primaryWorkerName: string;
+};
+
+export type AIGatewayProductInstance = {
+  id: string;
+  applicationId?: string;
+  applicationName?: string;
+  primaryWorkerName?: string;
+  resourceType: "ai_gateway";
+  resourceId: string;
+  resourceName: string;
+  metadata: Record<string, unknown>;
+  firstSeenAt: string;
+  lastSeenAt: string;
+};
+
 export type Application = {
   id: string;
   cloudflareAccountId: string;
@@ -125,6 +143,24 @@ export type AIAnalysis = {
   bindingNames: string[];
   applicationNames: string[];
   gatewayCount?: number;
+  gateways: AIGatewayAnalysis[];
+  recommendations: ProductRecommendation[];
+  visibility: "complete" | "partial" | "failed";
+  notes: string[];
+};
+
+export type AIGatewayAnalysis = {
+  id: string;
+  name: string;
+  slug?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  loggingEnabled?: boolean;
+  cachingEnabled?: boolean;
+  rateLimitingEnabled?: boolean;
+  spendLimitsEnabled?: boolean;
+  unifiedBillingEnabled?: boolean;
+  metadata: Record<string, unknown>;
   recommendations: ProductRecommendation[];
   visibility: "complete" | "partial" | "failed";
   notes: string[];
@@ -207,6 +243,7 @@ export type AuditRun = {
     d1Databases?: D1DatabaseAnalysis[];
     kvNamespaces?: KVNamespaceAnalysis[];
     aiBindings?: AIAnalysis[];
+    aiGateways?: AIGatewayAnalysis[];
     vectorizeIndexes?: VectorizeAnalysis[];
     durableObjects?: DurableObjectAnalysis[];
     usageGraphs?: UsageGraph[];
