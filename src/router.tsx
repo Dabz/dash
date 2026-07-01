@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider, useParams } from "react-router";
 import { Layout } from "./components/Layout";
 import { Accounts } from "./pages/Accounts";
+import { ChecksPage } from "./pages/Checks";
 import { Home, Login } from "./pages/Home";
 import { LimitsPage, PrimaryLimitsPage } from "./pages/Limits";
 import { PrimaryProductListPage, ProductListPage } from "./pages/products/ProductList";
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <Home /> },
+      { path: "checks", element: <ChecksPage /> },
       { path: "applications", element: <PrimaryApplicationsPage /> },
       { path: "source", element: <PrimarySourceUploadsPage /> },
       { path: "applications/:applicationId", element: <ApplicationDetailPage /> },

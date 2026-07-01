@@ -15,14 +15,16 @@ export function Home() {
       <div className="front-hero">
         <p className="eyebrow">Developer Platform introspection</p>
         <h1>Inspect, understand, and improve every Cloudflare application.</h1>
-        <p className="lede">DashDoctor connects to your Cloudflare account and reviews Workers, D1, KV, R2, Workflows, Durable Objects, Vectorize, AI, routes, bindings, limits, logs, usage, and application architecture.</p>
-        <div className="actions"><a className="primary" href="/api/oauth/start">Log in with Cloudflare Dash</a><a className="secondary" href="#toolkit">Explore checks</a></div>
+        <p className="lede">DashDoctor connects to your Cloudflare account and reviews Workers, D1, KV, Durable Objects, AI Gateway, source code, routes, bindings, limits, logs, usage, and application architecture.</p>
+        <div className="actions"><a className="primary" href="/api/oauth/start">Log in with Cloudflare Dash</a><Link className="secondary" to="/checks">Explore checks</Link></div>
       </div>
       <div className="toolkit-grid" id="toolkit">
-        <article><span>01</span><h2>Application graph</h2><p>Starts from Workers, discovers bindings, and maps D1, KV, Durable Objects, Vectorize, AI, Queues, Workflows, R2, routes, and domains into application views.</p></article>
-        <article><span>02</span><h2>Limits and usage</h2><p>Tracks product limits from Cloudflare documentation and compares them with current usage, query volume, storage, errors, and observed traffic.</p></article>
-        <article><span>03</span><h2>Data and storage checks</h2><p>Inspects D1 tables and indexes, flags slow queries, detects missing indexes, and reviews KV, Vectorize, and Durable Object usage patterns.</p></article>
-        <article><span>04</span><h2>Recommendations</h2><p>Generates evidence-backed recommendations for security, performance, reliability, cost, deployment hygiene, observability, and maintainability.</p></article>
+        <article><span>01</span><h2>Applications</h2><p>Starts from Workers, discovers bindings, and maps D1, KV, Durable Objects, AI, AI Gateway, routes, and domains into application views.</p></article>
+        <article><span>02</span><h2>Limits and usage</h2><p>Tracks product limits and compares D1 storage, KV samples, Durable Object storage, AI Gateway controls, errors, DNS, and traffic.</p></article>
+        <article><span>03</span><h2>Data and storage</h2><p>Inspects D1 tables and indexes, flags slow queries, detects missing indexes, and reviews KV and Durable Object usage patterns.</p></article>
+        <article><span>04</span><h2>AI Gateway</h2><p>Checks gateway logging, caching, rate limits, spend limits, and Workers AI usage so production AI traffic has controls.</p></article>
+        <article><span>05</span><h2>Source code</h2><p>Audits uploaded source or Git repositories for Wrangler config, compatibility dates, bindings, cost, primitive choice, and security.</p></article>
+        <article><span>06</span><h2>Recommendations</h2><p>Generates evidence-backed recommendations for security, performance, reliability, cost, deployment hygiene, observability, and maintainability.</p></article>
       </div>
     </section>
   );
