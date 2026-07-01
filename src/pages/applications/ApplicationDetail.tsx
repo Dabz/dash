@@ -5,8 +5,8 @@ import { AuditRow } from "../../components/AuditRow";
 import { StatusCard } from "../../components/LoadingStates";
 import { Findings } from "../../components/ReportComponents";
 import { usePrimaryAccount } from "../../hooks/usePrimaryAccount";
-import { getApplication } from "../../lib/api";
-import type { Application, AuditRun, Finding } from "../../types";
+import { getApplication, getApplicationSource } from "../../lib/api";
+import type { Application, AuditRun, Finding, SourceUpload } from "../../types";
 import { displayResourceType } from "../../utils/display";
 import { productResourceHref } from "../../utils/productRoutes";
 
@@ -27,14 +27,16 @@ export function ApplicationDetailForAccount({ accountId, applicationId, primary 
   const [application, setApplication] = useState<Application>();
   const [findings, setFindings] = useState<Finding[]>([]);
   const [audits, setAudits] = useState<AuditRun[]>([]);
-  useEffect(() => { getApplication(accountId, applicationId).then((data) => { setApplication(data.application); setFindings(data.findings); setAudits(data.audits); }); }, [accountId, applicationId]);
+  const [sourceUpload, setSourceUpload] = useState<SourceUpload | null>();
+  useEffect(() => { getApplication(accountId, applicationId).then((data) => { setApplication(data.application); setFindings(data.findings); setAudits(data.audits); }); getApplicationSource(accountId, applicationId).then((data) => setSourceUpload(data.upload)).catch(() => setSourceUpload(null)); }, [accountId, applicationId]);
   if (!application) return <StatusCard title="Loading application" />;
   const domain = application.resources.find((resource) => resource.resourceType === "domain");
   return (
     <section className="application-detail-layout">
       <ApplicationSideNav application={application} accountId={accountId} primary={primary} active="overview" />
       <div className="application-detail-main">
-        <div className="section-heading split" id="overview"><div><h1>{application.name}</h1><p>Primary Worker: {application.primaryWorkerName}. {domain ? <>Domain: {domain.resourceName}. </> : null}Discovery confidence: {application.discoveryConfidence}.</p></div><Link className="secondary" to={primary ? "/applications" : `/accounts/${accountId}/applications`}>Applications</Link></div>
+        <div className="section-heading split" id="overview"><div><h1>{application.name}</h1><p>Primary Worker: {application.primaryWorkerName}. {domain ? <>Domain: {domain.resourceName}. </> : null}Discovery confidence: {application.discoveryConfidence}.</p></div>{sourceUpload === null ? <Link className="primary" to={primary ? `/applications/${application.id}/source` : `/accounts/${accountId}/applications/${application.id}/source`}>Audit source code</Link> : null}</div>
+        {sourceUpload === null ? <div className="notice-banner"><strong>Improve this review with source code</strong><p>Upload a zip or Git URL so DashDoctor can audit the application source for cost, primitive selection, and security recommendations.</p><Link className="secondary" to={primary ? `/applications/${application.id}/source` : `/accounts/${accountId}/applications/${application.id}/source`}>Upload source code</Link></div> : null}
         <div className="card" id="resources"><h2>Resources</h2><ResourceTable application={application} accountId={accountId} primary={primary} /></div>
         <div id="recommendations"><Findings findings={findings} applications={[application]} accountId={accountId} primary={primary} /></div>
         <div className="card" id="audits"><h2>Related audits</h2>{audits.slice(0, 8).map((audit) => <AuditRow key={audit.id} audit={audit} accountId={accountId} primary={primary} />)}</div>

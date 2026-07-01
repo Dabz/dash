@@ -6,6 +6,7 @@ export type AppEnv = Env & {
   AI: Ai;
   AUDIT_SESSION_AGENT: DurableObjectNamespace<AuditSessionAgent>;
   ACCOUNT_AUDIT_WORKFLOW: Workflow<AuditWorkflowInput>;
+  SOURCE_AUDIT_WORKFLOW: Workflow<SourceAuditWorkflowInput>;
   DOCTOR_OAUTH_CLIENT_ID: string;
   DOCTOR_OAUTH_CLIENT_SECRET: string;
   DOCTOR_SESSION_SIGNING_KEY: string;
@@ -25,6 +26,12 @@ export type AuditWorkflowInput = {
   connectionId: string;
   accountId: string;
   requestedModules: string[];
+};
+
+export type SourceAuditWorkflowInput = {
+  uploadId: string;
+  accountId: string;
+  applicationId: string;
 };
 
 export type ProgressEvent = {

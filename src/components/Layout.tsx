@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
-import { getSession, listAccounts, logout } from "../lib/api";
-import type { AccountConnection, SessionResponse } from "../types";
+import { LoadingButton } from "./LoadingButton";
+import { getSession, listAccounts, listApplications, listProductInstances, logout } from "../lib/api";
+import type { AccountConnection, Application, ProductInstance, SessionResponse } from "../types";
+
+type NavSearchResult = { href: string; kind: "Application" | "D1" | "KV"; subtitle: string; title: string };
 
 export function Layout() {
   const [session, setSession] = useState<SessionResponse>({ authenticated: false });
   const [account, setAccount] = useState<AccountConnection>();
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchData, setSearchData] = useState<{ applications: Application[]; d1: ProductInstance[]; kv: ProductInstance[] }>({ applications: [], d1: [], kv: [] });
   const routeLocation = useLocation();
 
   useEffect(() => {
@@ -25,6 +30,26 @@ export function Layout() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    Promise.all([
+      listApplications(account.accountId),
+      listProductInstances(account.accountId, "d1"),
+      listProductInstances(account.accountId, "kv"),
+    ]).then(([applicationData, d1Data, kvData]) => {
+      if (!active) return;
+      setSearchData({
+        applications: applicationData.applications,
+        d1: d1Data.instances.filter(isProductInstance),
+        kv: kvData.instances.filter(isProductInstance),
+      });
+    }).catch(() => active && setSearchData({ applications: [], d1: [], kv: [] }));
+    return () => { active = false; };
+  }, [account]);
+
+  const searchResults = useMemo(() => searchNavigation(searchQuery, searchData), [searchData, searchQuery]);
+
   return (
     <div className={`shell ${session.authenticated && account ? "dash-shell" : "public-shell"}`}>
       {session.authenticated && account ? (
@@ -37,16 +62,18 @@ export function Layout() {
                 <span className="nav-chevron">⌄</span>
               </summary>
               <div className="account-menu-panel">
-                <button onClick={() => logout().then(() => location.assign("/"))}>Log out</button>
-                <button onClick={() => logout().then(() => location.assign("/api/oauth/start"))}>Connect another account</button>
+                <LoadingButton onClick={() => logout().then(() => location.assign("/"))}>Log out</LoadingButton>
+                <LoadingButton onClick={() => logout().then(() => location.assign("/api/oauth/start"))}>Connect another account</LoadingButton>
               </div>
             </details>
-            <div className="quick-search"><NavIcon name="search" /><span>Quick search...</span><kbd>⌘K</kbd></div>
+            <div className="quick-search"><NavIcon name="search" /><input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Quick search..." /><kbd>⌘K</kbd></div>
+            {searchQuery.trim() ? <div className="nav-search-results">{searchResults.length ? searchResults.map((result) => <Link key={`${result.kind}:${result.href}`} to={result.href} onClick={() => setSearchQuery("")}><strong>{result.title}</strong><span>{result.kind} · {result.subtitle}</span></Link>) : <p>No applications, D1 databases, or KV namespaces found.</p>}</div> : null}
             <nav className="dash-nav" aria-label="Primary">
               <Link className={routeLocation.pathname === "/" ? "active" : ""} to="/"><NavIcon name="home" />Account home</Link>
               <Link className={routeLocation.pathname.startsWith("/recents") ? "active" : ""} to="/recents"><NavIcon name="clock" />Recents</Link>
               <div className="nav-section">Build</div>
               <Link className={routeLocation.pathname.startsWith("/applications") ? "active" : ""} to="/applications"><NavIcon name="compute" />Applications</Link>
+              <Link className={routeLocation.pathname.startsWith("/source") ? "active" : ""} to="/source"><NavIcon name="source" />Source code</Link>
               <Link className={routeLocation.pathname.startsWith("/audits") ? "active" : ""} to="/audits"><NavIcon name="activity" />Audits</Link>
               <Link className={routeLocation.pathname.startsWith("/recommendations") ? "active" : ""} to="/recommendations"><NavIcon name="sparkle" />Recommendations</Link>
               <div className="nav-section">Primitives</div>
@@ -64,7 +91,7 @@ export function Layout() {
                 </div>
               </details>
               <div className="nav-section">Manage account</div>
-              <button className="nav-button" onClick={() => logout().then(() => location.assign("/"))}><NavIcon name="log-out" />Log out</button>
+              <LoadingButton className="nav-button" onClick={() => logout().then(() => location.assign("/"))}><NavIcon name="log-out" />Log out</LoadingButton>
             </nav>
           </aside>
           <header className="dash-topbar">
@@ -82,7 +109,31 @@ export function Layout() {
   );
 }
 
-function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | "compute" | "database" | "home" | "log-out" | "search" | "sparkle" }) {
+function isProductInstance(value: unknown): value is ProductInstance {
+  return typeof value === "object" && value !== null && "applicationId" in value;
+}
+
+function searchNavigation(query: string, data: { applications: Application[]; d1: ProductInstance[]; kv: ProductInstance[] }) {
+  const normalized = query.trim().toLowerCase();
+  if (!normalized) return [];
+  const results: NavSearchResult[] = [];
+  for (const application of data.applications) {
+    if (matches(normalized, [application.name, application.primaryWorkerName])) results.push({ kind: "Application", title: application.name, subtitle: application.primaryWorkerName, href: `/applications/${application.id}` });
+  }
+  for (const database of data.d1) {
+    if (matches(normalized, [database.resourceName, database.resourceId, database.applicationName, database.bindingName])) results.push({ kind: "D1", title: database.resourceName, subtitle: database.applicationName, href: `/applications/${database.applicationId}/d1/${database.resourceId}` });
+  }
+  for (const namespace of data.kv) {
+    if (matches(normalized, [namespace.resourceName, namespace.resourceId, namespace.applicationName, namespace.bindingName])) results.push({ kind: "KV", title: namespace.resourceName, subtitle: namespace.applicationName, href: `/applications/${namespace.applicationId}/kv/${namespace.resourceId}` });
+  }
+  return results.slice(0, 8);
+}
+
+function matches(query: string, values: Array<string | undefined>) {
+  return values.some((value) => value?.toLowerCase().includes(query));
+}
+
+function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | "compute" | "database" | "home" | "log-out" | "search" | "source" | "sparkle" }) {
   return (
     <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {name === "activity" ? <><path d="M4 19h16" /><path d="M7 16V9" /><path d="M12 16V5" /><path d="M17 16v-4" /></> : null}
@@ -94,6 +145,7 @@ function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | 
       {name === "home" ? <><path d="M4 11.5 12 5l8 6.5" /><path d="M6.5 10.5V19h11v-8.5" /><path d="M10 19v-5h4v5" /></> : null}
       {name === "log-out" ? <><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10" /><path d="M14 8l4 4-4 4" /><path d="M18 12H9" /></> : null}
       {name === "search" ? <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4 4" /></> : null}
+      {name === "source" ? <><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v5h5" /><path d="M9.5 13.5 8 15l1.5 1.5" /><path d="M15.5 13.5 17 15l-1.5 1.5" /><path d="m13 13-1 4" /></> : null}
       {name === "sparkle" ? <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15Z" /></> : null}
     </svg>
   );

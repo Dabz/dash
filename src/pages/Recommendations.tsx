@@ -3,8 +3,8 @@ import { useParams } from "react-router";
 import { EmptyState, StatusCard } from "../components/LoadingStates";
 import { Findings } from "../components/ReportComponents";
 import { usePrimaryAccount } from "../hooks/usePrimaryAccount";
-import { getAudit, listApplications, listAudits, listFindings } from "../lib/api";
-import type { Application, Finding } from "../types";
+import { getAudit, listApplications, listAudits, listFindings, listSourceUploads } from "../lib/api";
+import type { Application, Finding, SourceUploadListItem } from "../types";
 
 export function FindingsPage() {
   const { accountId = "" } = useParams();
@@ -24,6 +24,8 @@ export function PrimaryRecommendationsPage() {
 function RecommendationsForAccount({ accountId }: { accountId: string }) {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
-  useEffect(() => { listAudits(accountId).then((data) => { const latest = data.audits[0]; if (!latest) { setFindings([]); setApplications([]); return; } getAudit(accountId, latest.id).then((detail) => { setFindings(detail.audit.findings ?? []); setApplications(detail.audit.summary?.applications ?? []); }); }); }, [accountId]);
-  return <section><div className="section-heading"><h1>Recommendations</h1><p>Recommendations from the latest audit for this Cloudflare account.</p></div><Findings findings={findings} applications={applications} accountId={accountId} primary /></section>;
+  const [sourceUploads, setSourceUploads] = useState<SourceUploadListItem[]>([]);
+  useEffect(() => { listAudits(accountId).then((data) => { const latest = data.audits[0]; if (!latest) { setFindings([]); setApplications([]); return; } getAudit(accountId, latest.id).then((detail) => { setFindings(detail.audit.findings ?? []); setApplications(detail.audit.summary?.applications ?? []); }); }); listSourceUploads(accountId).then((data) => setSourceUploads(data.uploads)).catch(() => setSourceUploads([])); }, [accountId]);
+  const missingSourceApps = applications.filter((application) => !sourceUploads.some((upload) => upload.applicationId === application.id && upload.status === "completed"));
+  return <section><div className="section-heading"><h1>Recommendations</h1><p>Recommendations from the latest audit for this Cloudflare account.</p></div>{missingSourceApps.length ? <div className="notice-banner"><strong>Source code audit coverage is incomplete</strong><p>{missingSourceApps.length} application{missingSourceApps.length === 1 ? "" : "s"} from the latest audit do not have completed source code audits: {missingSourceApps.map((application) => application.name).join(", ")}.</p></div> : null}<Findings findings={findings} applications={applications} accountId={accountId} primary /></section>;
 }

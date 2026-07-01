@@ -4,33 +4,38 @@ import type { ApplicationRecommendationCounts } from "../utils/applicationRecomm
 import { displayResourceType } from "../utils/display";
 import { type ProductKind, productResourceHref } from "../utils/productRoutes";
 
-export function ApplicationCard({ application, accountId, primary }: { application: Application; accountId: string; primary: boolean }) {
+export function ApplicationCard({ application, accountId, primary, sourceAuditStatus }: { application: Application; accountId: string; primary: boolean; sourceAuditStatus?: SourceAuditStatus }) {
   const href = primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`;
-  return <Link className="card application-card" to={href}><span>{application.discoveryConfidence}</span><strong>{application.name}</strong><p>{application.resources.length} resources · {application.graph.edges.length} relationships</p></Link>;
+  return <Link className="card application-card" to={href}><span>{application.discoveryConfidence}</span><strong>{application.name}</strong><p>{application.resources.length} resources · {application.graph.edges.length} relationships</p>{sourceAuditStatus === undefined ? null : <small className={`source-status ${sourceAuditStatus}`}>{sourceAuditLabel(sourceAuditStatus)}</small>}</Link>;
 }
 
-export function ApplicationTable({ applications, accountId, primary, recommendationCounts = {}, emptyText = "No applications found." }: { applications: Application[]; accountId: string; primary: boolean; recommendationCounts?: ApplicationRecommendationCounts; emptyText?: string }) {
+export type SourceAuditStatus = "completed" | "failed" | "missing" | "pending";
+
+export function ApplicationTable({ applications, accountId, primary, recommendationCounts = {}, sourceAuditStatus, emptyText = "No applications found." }: { applications: Application[]; accountId: string; primary: boolean; recommendationCounts?: ApplicationRecommendationCounts; sourceAuditStatus?: Record<string, SourceAuditStatus>; emptyText?: string }) {
+  const showSourceAudit = Boolean(sourceAuditStatus);
   return (
     <div className="data-table-wrap">
       <table className="data-table application-table">
         <thead>
-          <tr><th>Name</th><th>Primary Worker</th><th>Recommendations</th><th>High+</th><th>Resources</th><th>Confidence</th><th>Last Seen</th></tr>
+          <tr><th>Name</th><th>Primary Worker</th>{showSourceAudit ? <th>Code audit</th> : null}<th>Recommendations</th><th>High+</th><th>Resources</th><th>Confidence</th><th>Last Seen</th></tr>
         </thead>
         <tbody>
-          {applications.length ? applications.map((application) => <ApplicationTableRow application={application} accountId={accountId} primary={primary} recommendationCounts={recommendationCounts} key={application.id} />) : <tr><td colSpan={7}>{emptyText}</td></tr>}
+          {applications.length ? applications.map((application) => <ApplicationTableRow application={application} accountId={accountId} primary={primary} recommendationCounts={recommendationCounts} sourceAuditStatus={sourceAuditStatus} key={application.id} />) : <tr><td colSpan={showSourceAudit ? 8 : 7}>{emptyText}</td></tr>}
         </tbody>
       </table>
     </div>
   );
 }
 
-function ApplicationTableRow({ application, accountId, primary, recommendationCounts }: { application: Application; accountId: string; primary: boolean; recommendationCounts: ApplicationRecommendationCounts }) {
+function ApplicationTableRow({ application, accountId, primary, recommendationCounts, sourceAuditStatus }: { application: Application; accountId: string; primary: boolean; recommendationCounts: ApplicationRecommendationCounts; sourceAuditStatus?: Record<string, SourceAuditStatus> }) {
   const href = primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`;
   const counts = recommendationCounts[application.id] ?? { total: 0, highOrMore: 0 };
+  const codeAudit = sourceAuditStatus?.[application.id] ?? "missing";
   return (
     <tr>
       <td><Link to={href}>{application.name}</Link></td>
       <td className="truncate-cell"><span>{application.primaryWorkerName}</span></td>
+      {sourceAuditStatus ? <td><span className={`source-status ${codeAudit}`}>{sourceAuditLabel(codeAudit)}</span></td> : null}
       <td>{counts.total}</td>
       <td>{counts.highOrMore}</td>
       <td>{application.resources.length}</td>
@@ -38,6 +43,13 @@ function ApplicationTableRow({ application, accountId, primary, recommendationCo
       <td>{formatDate(application.lastSeenAt)}</td>
     </tr>
   );
+}
+
+function sourceAuditLabel(status: SourceAuditStatus) {
+  if (status === "completed") return "Audited";
+  if (status === "failed") return "Failed";
+  if (status === "pending") return "Running";
+  return "Not provided";
 }
 
 export function ApplicationGraph({ application }: { application: Application }) {
@@ -61,6 +73,7 @@ export function ApplicationSideNav({ application, accountId, primary, active }: 
   return (
     <aside className="application-side-nav">
       <Link className={active === "overview" ? "active" : ""} to={primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`}>Overview</Link>
+      <Link className={active === "source" ? "active" : ""} to={primary ? `/applications/${application.id}/source` : `/accounts/${accountId}/applications/${application.id}/source`}>Source</Link>
       {d1Resources.length ? <div className="side-nav-section-title">DB</div> : null}
       {d1Resources.map((resource) => <Link className={active === resource.resourceId ? "active" : ""} key={resource.id} to={primary ? `/applications/${application.id}/d1/${resource.resourceId}` : `/accounts/${accountId}/applications/${application.id}/d1/${resource.resourceId}`} title={resource.resourceName}>{resource.bindingName ?? resource.resourceName}</Link>)}
       <ProductNavSection title="KV" product="kv" resources={resources.filter((resource) => resource.resourceType === "kv_namespace")} application={application} accountId={accountId} primary={primary} active={active} />

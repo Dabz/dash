@@ -21,19 +21,7 @@ export function Metrics({ audit }: { audit?: AuditRun }) {
 export function ActionPlan({ audit }: { audit?: AuditRun }) {
   const actions = audit?.summary?.topActions ?? [];
   if (!actions.length) return null;
-  return (
-    <div className="card action-plan">
-      <div className="split"><div><h2>Mountain path</h2><p>Prioritized steps to improve this Cloudflare account first.</p></div><span>{actions.length} actions</span></div>
-      <div className="action-list">
-        {actions.map((action, index) => (
-          <article className="action-item" key={`${action.title}-${action.resourceName}`}>
-            <b>{index + 1}</b>
-            <div><span className={`badge ${action.severity}`}>{action.severity}</span><h3>{action.title}</h3><p>{action.resourceName} · {action.category}</p><p>{action.recommendation}</p></div>
-          </article>
-        ))}
-      </div>
-    </div>
-  );
+  return <AuditInsightTable title="Mountain path" description="Prioritized steps to improve this Cloudflare account first." countLabel={`${actions.length} actions`} items={actions.map((action, index) => ({ id: `${action.title}-${action.resourceName}-${index}`, name: action.title, status: action.severity, statusClass: action.severity, category: action.category, resourceName: action.resourceName, recommendation: action.recommendation, description: action.recommendation }))} />;
 }
 
 export function CategoryBreakdown({ audit }: { audit?: AuditRun }) {
@@ -71,14 +59,28 @@ export function BestPracticesPanel({ audit }: { audit?: AuditRun }) {
   const visible = checks.filter((check) => check.status !== "not_applicable");
   if (!visible.length) return null;
   const warnings = visible.filter((check) => check.status === "warning" || check.status === "failed");
-  return (
-    <div className="card best-practices-panel">
-      <div className="split"><div><h2>Cloudflare best practices</h2><p>Checks informed by Cloudflare skills for Workers, security, observability, storage, and performance.</p></div><span>{warnings.length} to review</span></div>
-      <div className="best-practice-list">
-        {visible.map((check) => <article className={check.status} key={check.id}><span>{check.status}</span><div><strong>{check.title}</strong><p>{check.resourceName} · {check.category}</p><p>{check.recommendation}</p></div></article>)}
-      </div>
-    </div>
-  );
+  return <AuditInsightTable title="Cloudflare best practices" description="Checks informed by Cloudflare skills for Workers, security, observability, storage, and performance." countLabel={`${warnings.length} to review`} items={visible.map((check) => ({ id: check.id, name: check.title, status: check.status, statusClass: check.status, category: check.category, resourceName: check.resourceName, recommendation: check.recommendation, description: check.recommendation, sourceUrl: check.sourceUrl }))} />;
+}
+
+type AuditInsightItem = {
+  id: string;
+  name: string;
+  status: string;
+  statusClass: string;
+  category: string;
+  resourceName: string;
+  recommendation: string;
+  description: string;
+  sourceUrl?: string;
+};
+
+function AuditInsightTable({ title, description, countLabel, items }: { title: string; description: string; countLabel: string; items: AuditInsightItem[] }) {
+  const [selected, setSelected] = useState<AuditInsightItem | null>(null);
+  return <div className="card"><div className="split"><div><h2>{title}</h2><p>{description}</p></div><span>{countLabel}</span></div><div className="data-table-wrap"><table className="data-table audit-insight-table"><thead><tr><th>Name</th><th>Description</th><th>Status</th><th>Resource</th></tr></thead><tbody>{items.map((item) => <tr className="clickable-row" key={item.id} onClick={() => setSelected(item)}><td><strong>{item.name}</strong></td><td>{shortDescription(item.description)}</td><td><span className={`badge ${item.statusClass}`}>{item.status}</span></td><td>{item.resourceName}</td></tr>)}</tbody></table></div>{selected ? <AuditInsightModal item={selected} onClose={() => setSelected(null)} /> : null}</div>;
+}
+
+function AuditInsightModal({ item, onClose }: { item: AuditInsightItem; onClose: () => void }) {
+  return createPortal(<div className="modal-backdrop" onClick={onClose}><section className="card recommendation-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={onClose}>Close</button><span className={`badge ${item.statusClass}`}>{item.status}</span><h2>{item.name}</h2><p>{item.description}</p><p><strong>Resource:</strong> {item.resourceName}</p><p><strong>Category:</strong> {item.category}</p><p><strong>Recommendation:</strong> {item.recommendation}</p>{item.sourceUrl ? <a className="secondary" href={item.sourceUrl} target="_blank">Cloudflare docs</a> : null}</section></div>, document.body);
 }
 
 export function ErrorPanel({ audit }: { audit?: AuditRun }) {

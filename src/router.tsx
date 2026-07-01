@@ -7,11 +7,13 @@ import { PrimaryProductListPage, ProductListPage } from "./pages/products/Produc
 import { FindingsPage, PrimaryRecommendationsPage } from "./pages/Recommendations";
 import { RecentsPage } from "./pages/Recents";
 import { Settings } from "./pages/Settings";
+import { PrimarySourceUploadsPage, SourceUploadsPage } from "./pages/SourceUploads";
 import { AccountOverview } from "./pages/account/AccountOverview";
 import { AccountApplicationDetailPage, ApplicationDetailPage } from "./pages/applications/ApplicationDetail";
 import { ApplicationsPage, PrimaryApplicationsPage } from "./pages/applications/Applications";
 import { AccountD1DetailPage, D1DetailPage } from "./pages/applications/D1Detail";
 import { AccountProductDetailPage, ProductDetailPage } from "./pages/applications/ProductDetail";
+import { AccountSourceAuditPage, SourceAuditPage } from "./pages/applications/SourceAudit";
 import { AuditDetail, PrimaryAuditDetail } from "./pages/audits/AuditDetail";
 import { AuditsForAccount, PrimaryAuditsPage } from "./pages/audits/Audits";
 import { NewAudit, PrimaryNewAudit } from "./pages/audits/NewAudit";
@@ -23,7 +25,9 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <Home /> },
       { path: "applications", element: <PrimaryApplicationsPage /> },
+      { path: "source", element: <PrimarySourceUploadsPage /> },
       { path: "applications/:applicationId", element: <ApplicationDetailPage /> },
+      { path: "applications/:applicationId/source", element: <SourceAuditPage /> },
       { path: "applications/:applicationId/d1/:databaseId", element: <D1DetailPage /> },
       { path: "applications/:applicationId/kv/:resourceId", element: <ProductDetailPage product="kv" /> },
       { path: "applications/:applicationId/ai/:resourceId", element: <ProductDetailPage product="ai" /> },
@@ -43,7 +47,9 @@ const router = createBrowserRouter([
       { path: "accounts", element: <Accounts /> },
       { path: "accounts/:accountId", element: <AccountOverview /> },
       { path: "accounts/:accountId/applications", element: <ApplicationsPage /> },
+      { path: "accounts/:accountId/source", element: <SourceUploadsPage /> },
       { path: "accounts/:accountId/applications/:applicationId", element: <AccountApplicationDetailPage /> },
+      { path: "accounts/:accountId/applications/:applicationId/source", element: <AccountSourceAuditPage /> },
       { path: "accounts/:accountId/applications/:applicationId/d1/:databaseId", element: <AccountD1DetailPage /> },
       { path: "accounts/:accountId/applications/:applicationId/kv/:resourceId", element: <AccountProductDetailPage product="kv" /> },
       { path: "accounts/:accountId/applications/:applicationId/ai/:resourceId", element: <AccountProductDetailPage product="ai" /> },

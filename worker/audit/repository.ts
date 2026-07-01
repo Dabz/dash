@@ -326,6 +326,122 @@ export async function writeReportArtifact(env: AppEnv, runId: string, report: st
     .run();
 }
 
+export type SourceFileRecord = { path: string; content: string; size: number };
+
+export async function createSourceUpload(env: AppEnv, input: { accountId: string; applicationId: string; fileName: string; files: SourceFileRecord[]; gitUrl?: string }) {
+  const id = newId("src");
+  const now = nowIso();
+  const r2Key = `source/${input.accountId}/${input.applicationId}/${id}.json`;
+  await env.AUDIT_ARTIFACTS.put(r2Key, JSON.stringify({ files: input.files }, null, 2), { httpMetadata: { contentType: "application/json" } });
+  await env.DB.prepare(
+    "INSERT INTO application_source_uploads (id, cloudflare_account_id, application_id, status, file_name, r2_key, files_count, git_url, progress_percent, current_step, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, 0, 'Queued', ?, ?)",
+  ).bind(id, input.accountId, input.applicationId, input.fileName, r2Key, input.files.length, input.gitUrl ?? null, now, now).run();
+  return { id, status: "queued", r2Key };
+}
+
+export async function getLatestSourceUpload(env: AppEnv, accountId: string, applicationId: string) {
+  const upload = await env.DB.prepare(
+    "SELECT id, cloudflare_account_id as accountId, application_id as applicationId, status, file_name as fileName, r2_key as r2Key, files_count as filesCount, git_url as gitUrl, progress_percent as progressPercent, current_step as currentStep, created_at as createdAt, updated_at as updatedAt FROM application_source_uploads WHERE cloudflare_account_id = ? AND application_id = ? ORDER BY created_at DESC LIMIT 1",
+  ).bind(accountId, applicationId).first<Record<string, string | number>>();
+  if (!upload) return null;
+  const object = await env.AUDIT_ARTIFACTS.get(String(upload.r2Key));
+  const parsed = object ? await object.json<{ files?: SourceFileRecord[] }>() : { files: [] };
+  const findings = await getSourceAuditFindings(env, String(upload.id));
+  return { upload, files: parsed.files ?? [], findings };
+}
+
+export async function listSourceUploads(env: AppEnv, accountId: string) {
+  const rows = await env.DB.prepare(
+    `SELECT
+       su.id,
+       su.cloudflare_account_id as accountId,
+       su.application_id as applicationId,
+       su.status,
+       su.file_name as fileName,
+       su.files_count as filesCount,
+       su.git_url as gitUrl,
+       su.progress_percent as progressPercent,
+       su.current_step as currentStep,
+       su.created_at as createdAt,
+       su.updated_at as updatedAt,
+       a.name as applicationName,
+       a.primary_worker_name as primaryWorkerName,
+       COUNT(sf.id) as findingsCount
+     FROM application_source_uploads su
+     JOIN applications a ON a.id = su.application_id
+     LEFT JOIN source_audit_findings sf ON sf.source_upload_id = su.id
+     WHERE su.cloudflare_account_id = ?
+     GROUP BY su.id
+     ORDER BY su.created_at DESC`,
+  ).bind(accountId).all<Record<string, unknown>>();
+  return rows.results;
+}
+
+export async function getSourceUploadFiles(env: AppEnv, uploadId: string) {
+  const upload = await env.DB.prepare("SELECT r2_key as r2Key FROM application_source_uploads WHERE id = ?").bind(uploadId).first<{ r2Key: string }>();
+  if (!upload) return [];
+  const object = await env.AUDIT_ARTIFACTS.get(upload.r2Key);
+  const parsed = object ? await object.json<{ files?: SourceFileRecord[] }>() : { files: [] };
+  return parsed.files ?? [];
+}
+
+export async function getSourceUpload(env: AppEnv, uploadId: string) {
+  return await env.DB.prepare("SELECT id, application_id as applicationId, r2_key as r2Key, git_url as gitUrl FROM application_source_uploads WHERE id = ?").bind(uploadId).first<{ id: string; applicationId: string; r2Key: string; gitUrl?: string }>();
+}
+
+export async function writeSourceUploadFiles(env: AppEnv, uploadId: string, files: SourceFileRecord[]) {
+  const upload = await getSourceUpload(env, uploadId);
+  if (!upload) return;
+  await env.AUDIT_ARTIFACTS.put(upload.r2Key, JSON.stringify({ files }, null, 2), { httpMetadata: { contentType: "application/json" } });
+  await env.DB.prepare("UPDATE application_source_uploads SET files_count = ?, updated_at = ? WHERE id = ?").bind(files.length, nowIso(), uploadId).run();
+}
+
+export async function updateSourceUploadStatus(env: AppEnv, uploadId: string, status: string, progressPercent?: number, currentStep?: string) {
+  await env.DB.prepare("UPDATE application_source_uploads SET status = ?, progress_percent = COALESCE(?, progress_percent), current_step = COALESCE(?, current_step), updated_at = ? WHERE id = ?")
+    .bind(status, progressPercent ?? null, currentStep ?? null, nowIso(), uploadId)
+    .run();
+}
+
+export async function replaceSourceAuditFindings(env: AppEnv, uploadId: string, applicationId: string, findings: Array<{ severity: string; category: string; filePath?: string; title: string; description: string; evidence: Record<string, unknown>; recommendation: string }>) {
+  await env.DB.prepare("DELETE FROM source_audit_findings WHERE source_upload_id = ?").bind(uploadId).run();
+  const now = nowIso();
+  for (const finding of findings) {
+    await env.DB.prepare(
+      "INSERT INTO source_audit_findings (id, source_upload_id, application_id, severity, category, file_path, title, description, evidence_json, recommendation, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(newId("sf"), uploadId, applicationId, finding.severity, finding.category, finding.filePath ?? null, finding.title, finding.description, JSON.stringify(finding.evidence), finding.recommendation, now).run();
+  }
+}
+
+export async function replaceSourceAuditGlobalFindings(env: AppEnv, accountId: string, uploadId: string, applicationId: string, findings: Array<{ severity: string; category: string; filePath?: string; title: string; description: string; evidence: Record<string, unknown>; recommendation: string }>) {
+  const latestAudit = await env.DB.prepare("SELECT id FROM audit_runs WHERE cloudflare_account_id = ? ORDER BY created_at DESC LIMIT 1").bind(accountId).first<{ id: string }>();
+  if (!latestAudit) return;
+  const application = await env.DB.prepare("SELECT name FROM applications WHERE id = ?").bind(applicationId).first<{ name: string }>();
+  await env.DB.prepare("DELETE FROM findings WHERE audit_run_id = ? AND module_key = 'source_code' AND resource_id = ?").bind(latestAudit.id, applicationId).run();
+  const now = nowIso();
+  for (const finding of findings) {
+    await env.DB.prepare(
+      `INSERT INTO findings (id, audit_run_id, module_key, category, severity, confidence, resource_type, resource_id, resource_name, title, description, evidence_json, recommendation, docs_url, fingerprint, created_at)
+       VALUES (?, ?, 'source_code', ?, ?, 'medium', 'source_code', ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+    ).bind(newId("fnd"), latestAudit.id, normalizeSourceCategory(finding.category), normalizeSourceSeverity(finding.severity), applicationId, application?.name ?? applicationId, finding.title, finding.description, JSON.stringify({ uploadId, filePath: finding.filePath, ...finding.evidence }), finding.recommendation, `source_code|${applicationId}|${finding.title}|${finding.filePath ?? ""}`, now).run();
+  }
+}
+
+function normalizeSourceCategory(category: string) {
+  if (["limits", "security", "anti-patterns", "cost", "deployment", "reliability", "performance", "observability", "data modeling", "maintainability"].includes(category)) return category;
+  return category === "architecture" ? "maintainability" : "maintainability";
+}
+
+function normalizeSourceSeverity(severity: string) {
+  return ["critical", "high", "medium", "low", "info"].includes(severity) ? severity : "medium";
+}
+
+async function getSourceAuditFindings(env: AppEnv, uploadId: string) {
+  const rows = await env.DB.prepare(
+    "SELECT id, source_upload_id as uploadId, application_id as applicationId, severity, category, file_path as filePath, title, description, evidence_json as evidenceJson, recommendation, created_at as createdAt FROM source_audit_findings WHERE source_upload_id = ? ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, created_at DESC",
+  ).bind(uploadId).all<Record<string, unknown>>();
+  return rows.results.map((row) => ({ ...row, evidence: JSON.parse(String(row.evidenceJson ?? "{}")) }));
+}
+
 export async function deleteAuditRun(env: AppEnv, accountId: string, runId: string) {
   const run = await env.DB.prepare("SELECT id FROM audit_runs WHERE cloudflare_account_id = ? AND id = ?")
     .bind(accountId, runId)

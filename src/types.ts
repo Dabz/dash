@@ -221,6 +221,46 @@ export type Finding = {
   createdAt: string;
 };
 
+export type SourceFile = {
+  path: string;
+  content: string;
+  size: number;
+};
+
+export type SourceAuditFinding = {
+  id: string;
+  uploadId: string;
+  applicationId: string;
+  severity: string;
+  category: string;
+  filePath?: string;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+  createdAt: string;
+};
+
+export type SourceUpload = {
+  id: string;
+  accountId: string;
+  applicationId: string;
+  status: string;
+  fileName: string;
+  gitUrl?: string;
+  filesCount: number;
+  progressPercent: number;
+  currentStep?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SourceUploadListItem = SourceUpload & {
+  applicationName: string;
+  primaryWorkerName: string;
+  findingsCount: number;
+};
+
 export type AuditRun = {
   id: string;
   accountId?: string;

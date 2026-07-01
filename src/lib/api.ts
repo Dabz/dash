@@ -1,4 +1,4 @@
-import type { AccountConnection, AIGatewayProductInstance, Application, AuditRun, Finding, ProductInstance, SessionResponse } from "../types";
+import type { AccountConnection, AIGatewayProductInstance, Application, AuditRun, Finding, ProductInstance, SessionResponse, SourceAuditFinding, SourceFile, SourceUpload, SourceUploadListItem } from "../types";
 
 export async function api<T>(path: string, init: RequestInit = {}) {
   const response = await fetch(path, {
@@ -34,6 +34,21 @@ export function listApplications(accountId: string) {
 
 export function getApplication(accountId: string, applicationId: string) {
   return api<{ application: Application; audits: AuditRun[]; findings: Finding[] }>(`/api/accounts/${accountId}/applications/${applicationId}`);
+}
+
+export function getApplicationSource(accountId: string, applicationId: string) {
+  return api<{ upload: SourceUpload | null; files: SourceFile[]; findings: SourceAuditFinding[] }>(`/api/accounts/${accountId}/applications/${applicationId}/source`);
+}
+
+export function listSourceUploads(accountId: string) {
+  return api<{ uploads: SourceUploadListItem[] }>(`/api/accounts/${accountId}/source`);
+}
+
+export function uploadApplicationSource(accountId: string, applicationId: string, body: FormData, csrfToken: string) {
+  return fetch(`/api/accounts/${accountId}/applications/${applicationId}/source`, { method: "POST", headers: { "x-csrf-token": csrfToken }, body }).then(async (response) => {
+    if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+    return await response.json() as { upload: { id: string; status: string }; filesCount: number };
+  });
 }
 
 export function listProductInstances(accountId: string, product: "ai-gateway" | "d1" | "kv") {

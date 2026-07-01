@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { LoadingButton } from "../../components/LoadingButton";
 import { EmptyState, FirstAuditPrompt, StatusCard } from "../../components/LoadingStates";
 import { usePrimaryAccount } from "../../hooks/usePrimaryAccount";
 import { deleteAudit, getSession, listAudits } from "../../lib/api";
@@ -45,7 +46,7 @@ function AuditTableRow({ audit, accountId, primary, csrfToken, onDelete }: { aud
       <td>{audit.summary?.score ?? "--"}</td>
       <td>{audit.summary?.findingsCount ?? audit.findings?.length ?? "--"}</td>
       <td>{formatDate(audit.createdAt)}</td>
-      <td className="table-action-cell"><button className="danger compact-button" disabled={!csrfToken} onClick={() => { if (!csrfToken || !confirm("Delete this audit and all associated information?")) return; deleteAudit(accountId, audit.id, csrfToken).then(onDelete); }}>Delete</button></td>
+      <td className="table-action-cell"><LoadingButton className="danger compact-button" disabled={!csrfToken} onClick={() => { if (!csrfToken || !confirm("Delete this audit and all associated information?")) return; return deleteAudit(accountId, audit.id, csrfToken).then(onDelete); }}>Delete</LoadingButton></td>
     </tr>
   );
 }

@@ -9,11 +9,15 @@
     "lint": "eslint .",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "debug:tokens": "node scripts/debug-token-health.mjs"
   },
   "dependencies": {
+    "@types/adm-zip": "^0.5.8",
+    "adm-zip": "^0.5.18",
     "agents": "^0.16.2",
     "chart.js": "^4.5.1",
+    "confbox": "^0.2.4",
     "openid-client": "^6.8.4",
     "react": "^19.2.6",
     "react-chartjs-2": "^5.3.1",

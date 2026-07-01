@@ -6,10 +6,12 @@ import { handleAccounts } from "./routes/accounts";
 import { handleApplications } from "./routes/applications";
 import { handleAudits } from "./routes/audits";
 import { handleProducts } from "./routes/products";
+import { handleSourceRoutes } from "./routes/source";
 import { json, notFound } from "./lib/json";
 
 export { AuditSessionAgent } from "./agents/audit-session-agent";
 export { AccountAuditWorkflow } from "./workflows/account-audit-workflow";
+export { SourceAuditWorkflow } from "./workflows/source-audit-workflow";
 
 export default {
   async fetch(request, env) {
@@ -35,6 +37,7 @@ export default {
       if (parts[2] === "audits") return handleAudits(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "findings") return handleAudits(request, env, session, accountId, ["findings"]);
       if (parts[2] === "products") return handleProducts(request, env, session, accountId, parts.slice(3));
+      if (parts[2] === "source") return handleSourceRoutes(request, env, session, accountId);
       return handleAccounts(request, env, session, parts.slice(1));
     }
 

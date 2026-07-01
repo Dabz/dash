@@ -65,6 +65,11 @@
       "name": "account-audit-workflow",
       "class_name": "AccountAuditWorkflow",
     },
+    {
+      "binding": "SOURCE_AUDIT_WORKFLOW",
+      "name": "source-audit-workflow",
+      "class_name": "SourceAuditWorkflow",
+    },
   ],
   /**
    * Smart Placement
@@ -90,4 +95,3 @@
    */
   // "services": [  {   "binding": "MY_SERVICE",   "service": "my-service"  } ]
 }
-
