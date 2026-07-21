@@ -1,15 +1,15 @@
 :root {
-  --cf-orange: #f48120;
-  --cf-blue: #086fff;
-  --cf-green: #0e9f6e;
-  --text: #1d1d1f;
-  --muted: #6f6f73;
-  --border: #dedede;
-  --border-soft: #ececec;
+  --cf-orange: #38bdf8;
+  --cf-blue: #0284c7;
+  --cf-green: #0ea5a4;
+  --text: #123047;
+  --muted: #5d7790;
+  --border: #b8d9ee;
+  --border-soft: #dceef8;
   --surface: #ffffff;
-  --surface-soft: #f7f7f8;
-  --surface-hover: #f0f0f1;
-  --danger: #d92d20;
+  --surface-soft: #eaf7ff;
+  --surface-hover: #dff1fb;
+  --danger: #dc2626;
   color: var(--text);
   background: var(--surface-soft);
   font-family:
@@ -110,7 +110,7 @@ select:focus {
   gap: 12px;
   padding: 0 14px 16px;
   border-right: 1px solid var(--border);
-  background: #fbfbfb;
+  background: #f8fcff;
 }
 
 .account-menu {
@@ -137,10 +137,10 @@ select:focus {
   font-weight: 400;
 }
 .account-switcher:hover {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .account-menu[open] .account-switcher {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .account-menu[open] .nav-chevron {
   transform: rotate(180deg);
@@ -157,7 +157,7 @@ select:focus {
   border: 1px solid var(--border);
   border-radius: 12px;
   background: white;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 12px 32px rgba(14, 116, 144, 0.14);
 }
 .account-menu-panel button {
   justify-content: flex-start;
@@ -173,7 +173,7 @@ select:focus {
   text-align: left;
 }
 .account-menu-panel button:hover {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 
 .cf-logo {
@@ -215,7 +215,7 @@ select:focus {
   color: var(--muted);
   font-size: 13px;
   line-height: 20px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  box-shadow: 0 1px 2px rgba(14, 116, 144, 0.06);
 }
 .quick-search input {
   min-width: 0;
@@ -254,7 +254,7 @@ select:focus {
   line-height: 18px;
 }
 .nav-search-results a:hover {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .nav-search-results strong {
   overflow: hidden;
@@ -299,7 +299,7 @@ select:focus {
 .nav-button:hover,
 .dash-nav a.active,
 .nav-group summary:hover {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .nav-section {
   margin: 16px 12px 6px;
@@ -355,14 +355,14 @@ select:focus {
 }
 .nav-subitems a:hover,
 .nav-subitems a.active {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .nav-subitems em {
   margin-left: 6px;
   padding: 1px 7px;
   border: 1px dashed var(--border);
   border-radius: 999px;
-  color: #111;
+  color: var(--text);
   font-style: normal;
   font-size: 12px;
   background: #fff;
@@ -380,7 +380,7 @@ select:focus {
   justify-content: space-between;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(248, 252, 255, 0.94);
   backdrop-filter: blur(12px);
 }
 .breadcrumbs {
@@ -415,10 +415,10 @@ select:focus {
   background:
     radial-gradient(
       circle at 85% 12%,
-      rgba(244, 129, 32, 0.14),
+      rgba(56, 189, 248, 0.22),
       transparent 26rem
     ),
-    linear-gradient(180deg, #fff, #f6f6f7 72%);
+    linear-gradient(180deg, #fff, #eaf7ff 72%);
 }
 .front-nav {
   display: flex;
@@ -511,7 +511,7 @@ h3 {
   border: 1px solid var(--border);
   border-radius: 16px;
   background: white;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px rgba(14, 116, 144, 0.06);
 }
 .toolkit-grid span {
   color: var(--cf-orange);
@@ -538,7 +538,7 @@ button {
   color: white;
   border-color: #0f62db;
   background: var(--cf-blue);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px rgba(14, 116, 144, 0.12);
 }
 .secondary,
 button {
@@ -656,7 +656,7 @@ button:hover {
   border: 1px solid var(--border);
   border-radius: 14px;
   background: white;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 2px rgba(14, 116, 144, 0.06);
 }
 .card {
   padding: 20px;
@@ -694,7 +694,7 @@ button:hover {
 .metric strong {
   display: block;
   margin-top: 8px;
-  color: #111;
+  color: var(--text);
   font-size: 30px;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -731,7 +731,7 @@ button:hover {
 .application-card:hover,
 .account-card:hover {
   border-color: #bdbdbd;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 20px rgba(14, 116, 144, 0.12);
 }
 .application-card strong,
 .account-card strong {
@@ -760,7 +760,7 @@ button:hover {
   min-height: calc(100vh - 58px);
   padding: 14px;
   border-right: 1px solid var(--border);
-  background: #fbfbfb;
+  background: #f8fcff;
 }
 .application-side-nav a {
   display: block;
@@ -777,7 +777,7 @@ button:hover {
 }
 .application-side-nav a:hover,
 .application-side-nav a.active {
-  background: #eeeeef;
+  background: #dff1fb;
 }
 .side-nav-section-title {
   margin: 16px 12px 6px;
@@ -877,7 +877,7 @@ button:hover {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: white;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 3px rgba(14, 116, 144, 0.08);
   color: #707074;
   font-size: 18px;
 }
@@ -1187,7 +1187,7 @@ button:hover {
   cursor: pointer;
 }
 .clickable-row:hover {
-  background: #fafafa;
+  background: #f8fcff;
 }
 .source-status {
   display: inline-flex;
@@ -1196,21 +1196,21 @@ button:hover {
   padding: 3px 8px;
   font-size: 12px;
   font-weight: 700;
-  background: #eeeeef;
+  background: #e0f2fe;
   color: var(--text);
 }
 .source-status.completed {
   color: #0e6f4f;
-  background: #e6f6ef;
+  background: #d7f7f1;
 }
 .source-status.failed,
 .source-status.missing {
   color: #7a3d00;
-  background: #fff2d5;
+  background: #e0f2fe;
 }
 .source-status.pending {
   color: #174ea6;
-  background: #e8f1ff;
+  background: #dbeafe;
 }
 .notice-banner {
   display: grid;
@@ -1242,7 +1242,8 @@ button:hover {
   font-size: 13px;
   font-weight: 600;
 }
-.source-upload input[type="url"] {
+.source-upload input[type="url"],
+.source-upload select {
   min-height: 40px;
   padding: 9px 12px;
   border: 1px solid var(--border);
@@ -1254,7 +1255,7 @@ button:hover {
   padding: 12px;
   border: 1px dashed var(--border);
   border-radius: 10px;
-  background: #fafafa;
+  background: #f8fcff;
 }
 .source-file-list {
   display: grid;
@@ -1263,7 +1264,7 @@ button:hover {
 .source-file-list details {
   border: 1px solid var(--border-soft);
   border-radius: 10px;
-  background: #fafafa;
+  background: #f8fcff;
 }
 .source-file-list summary {
   cursor: pointer;
@@ -1335,7 +1336,7 @@ button:hover {
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fafafa;
+  background: #f8fcff;
 }
 .graph-node.worker {
   border-color: #c7ddff;
@@ -1384,7 +1385,7 @@ button:hover {
   padding: 14px;
   border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fafafa;
+  background: #f8fcff;
 }
 .status-stats strong {
   display: block;
@@ -1435,7 +1436,7 @@ button:hover {
   transition: background 0.16s ease;
 }
 .finding.clickable:hover {
-  background: #fafafa;
+  background: #f8fcff;
 }
 
 .recommendation-modal .badge {
@@ -1449,36 +1450,37 @@ button:hover {
   font-size: 12px;
   font-weight: 800;
   text-transform: uppercase;
-  background: #eeeeef;
+  color: #075985;
+  background: #e0f2fe;
 }
 .badge.critical,
 .badge.high {
   color: #fff;
-  background: #111;
+  background: #0369a1;
 }
 .badge.medium {
-  color: #7a3d00;
-  background: #fff2d5;
+  color: #075985;
+  background: #bae6fd;
 }
 .badge.low {
   color: #174ea6;
-  background: #e8f1ff;
+  background: #dbeafe;
 }
 .badge.info {
   color: #0e6f4f;
-  background: #e6f6ef;
+  background: #d7f7f1;
 }
 .badge.passed {
   color: #0e6f4f;
-  background: #e6f6ef;
+  background: #d7f7f1;
 }
 .badge.warning {
-  color: #7a3d00;
-  background: #fff2d5;
+  color: #075985;
+  background: #bae6fd;
 }
 .badge.failed {
   color: #fff;
-  background: #111;
+  background: #0369a1;
 }
 .recommendation-action {
   display: inline-flex;
@@ -1497,7 +1499,7 @@ button:hover {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(0, 0, 0, 0.28);
+  background: rgba(7, 89, 133, 0.22);
   backdrop-filter: blur(8px);
 }
 .recommendation-modal {
@@ -1522,7 +1524,7 @@ button:hover {
   margin: 10px 0 0;
   padding: 14px;
   border-radius: 10px;
-  background: #f6f6f7;
+  background: #f0f9ff;
   font-size: 12px;
 }
 .recommendation-modal > .secondary {
@@ -1537,7 +1539,7 @@ button:hover {
   overflow-x: auto;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f6f6f7;
+  background: #f0f9ff;
   font-size: 12px;
   white-space: nowrap;
 }
@@ -1563,7 +1565,7 @@ button:hover {
   padding: 14px;
   border: 1px solid var(--border-soft);
   border-radius: 12px;
-  background: #fafafa;
+  background: #f8fcff;
 }
 .query-list article {
   display: grid;
@@ -1578,7 +1580,7 @@ button:hover {
   height: 28px;
   border-radius: 999px;
   color: #fff;
-  background: #111;
+  background: #0369a1;
   font-weight: 800;
 }
 .query-list code {
@@ -1605,7 +1607,7 @@ button:hover {
 .compact-bar div {
   height: 8px;
   border-radius: 999px;
-  background: #e9e9ea;
+  background: #dbeafe;
   overflow: hidden;
 }
 .terrain-bars i {
@@ -1628,7 +1630,7 @@ button:hover {
   display: grid;
   place-items: center;
   border-radius: 999px;
-  background: #fff7ed;
+  background: #e0f2fe;
 }
 .cog-loader svg {
   width: 50px;

@@ -1,6 +1,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import type { AppEnv, SourceAuditWorkflowInput } from "../types";
-import { getSourceUpload, getSourceUploadFiles, replaceSourceAuditFindings, replaceSourceAuditGlobalFindings, updateSourceUploadStatus, writeSourceUploadFiles } from "../audit/repository";
+import { getSourceUpload, getSourceUploadFiles, isSourceUploadCancelled, replaceSourceAuditFindings, replaceSourceAuditGlobalFindings, updateSourceUploadStatus, writeSourceUploadFiles } from "../audit/repository";
+import { getAccessToken } from "../auth/oauth";
 import { reviewSource } from "../source-audit/reviewer";
 import { sourceFilesFromGitUrl } from "../source-audit/upload";
 
@@ -21,11 +22,14 @@ export class SourceAuditWorkflow extends WorkflowEntrypoint<AppEnv, SourceAuditW
         return loadedFiles;
       });
       const findingsJson = await step.do("review_source", async () => {
-        await updateSourceUploadStatus(this.env, input.uploadId, "running", 65, "Reviewing source architecture with AI");
-        return JSON.stringify(await reviewSource(files, this.env.AI));
+        if (await isSourceUploadCancelled(this.env, input.uploadId)) return JSON.stringify([]);
+        await updateSourceUploadStatus(this.env, input.uploadId, "running", 25, "Reviewing source architecture with AI");
+        const accessToken = await getAccessToken(this.env, input.connectionId);
+        return JSON.stringify(await reviewSource(files, { accountId: input.accountId, accessToken, model: input.model }));
       });
       const findings = JSON.parse(findingsJson) as Array<{ severity: string; category: string; filePath?: string; title: string; description: string; evidence: Record<string, unknown>; recommendation: string }>;
       await step.do("write_findings", async () => {
+        if (await isSourceUploadCancelled(this.env, input.uploadId)) return;
         await updateSourceUploadStatus(this.env, input.uploadId, "running", 90, "Writing source findings");
         await replaceSourceAuditFindings(this.env, input.uploadId, input.applicationId, findings);
         await replaceSourceAuditGlobalFindings(this.env, input.accountId, input.uploadId, input.applicationId, findings);

@@ -37,8 +37,8 @@ export function ApplicationDetailForAccount({ accountId, applicationId, primary 
       <div className="application-detail-main">
         <div className="section-heading split" id="overview"><div><h1>{application.name}</h1><p>Primary Worker: {application.primaryWorkerName}. {domain ? <>Domain: {domain.resourceName}. </> : null}Discovery confidence: {application.discoveryConfidence}.</p></div>{sourceUpload === null ? <Link className="primary" to={primary ? `/applications/${application.id}/source` : `/accounts/${accountId}/applications/${application.id}/source`}>Audit source code</Link> : null}</div>
         {sourceUpload === null ? <div className="notice-banner"><strong>Improve this review with source code</strong><p>Upload a zip or Git URL so DashDoctor can audit the application source for cost, primitive selection, and security recommendations.</p><Link className="secondary" to={primary ? `/applications/${application.id}/source` : `/accounts/${accountId}/applications/${application.id}/source`}>Upload source code</Link></div> : null}
-        <div className="card" id="resources"><h2>Resources</h2><ResourceTable application={application} accountId={accountId} primary={primary} /></div>
         <div id="recommendations"><Findings findings={findings} applications={[application]} accountId={accountId} primary={primary} /></div>
+        <div className="card" id="resources"><h2>Resources</h2><ResourceTable application={application} accountId={accountId} primary={primary} /></div>
         <div className="card" id="audits"><h2>Related audits</h2>{audits.slice(0, 8).map((audit) => <AuditRow key={audit.id} audit={audit} accountId={accountId} primary={primary} />)}</div>
       </div>
     </section>

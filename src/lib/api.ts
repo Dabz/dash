@@ -51,6 +51,10 @@ export function uploadApplicationSource(accountId: string, applicationId: string
   });
 }
 
+export function cancelApplicationSourceAudit(accountId: string, applicationId: string, csrfToken: string) {
+  return api<{ upload: { id: string; status: string } }>(`/api/accounts/${accountId}/applications/${applicationId}/source`, { method: "DELETE", headers: { "x-csrf-token": csrfToken } });
+}
+
 export function listProductInstances(accountId: string, product: "ai-gateway" | "d1" | "kv") {
   return api<{ product: string; instances: Array<ProductInstance | AIGatewayProductInstance> }>(`/api/accounts/${accountId}/products/${product}`);
 }

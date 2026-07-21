@@ -248,6 +248,7 @@ export type SourceUpload = {
   status: string;
   fileName: string;
   gitUrl?: string;
+  sourceAiModel?: string;
   filesCount: number;
   progressPercent: number;
   currentStep?: string;

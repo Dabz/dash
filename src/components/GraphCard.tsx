@@ -60,10 +60,10 @@ export function GraphCard({ graph }: { graph: UsageGraph }) {
 }
 
 const chartPalette = [
-  { stroke: "#2c3e50", fill: "rgba(44, 62, 80, 0.18)" },
-  { stroke: "#1f7899", fill: "rgba(31, 120, 153, 0.2)" },
-  { stroke: "#8c725e", fill: "rgba(140, 114, 94, 0.22)" },
-  { stroke: "#f2a900", fill: "rgba(242, 169, 0, 0.24)" },
+  { stroke: "#1f7899", fill: "#1f7899" },
+  { stroke: "#f2a900", fill: "#f2a900" },
+  { stroke: "#8c725e", fill: "#8c725e" },
+  { stroke: "#2c3e50", fill: "#2c3e50" },
 ];
 
 function CompactBars({ points, unit }: { points: Array<{ label: string; value: number }>; unit: string }) {

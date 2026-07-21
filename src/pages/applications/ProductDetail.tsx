@@ -30,7 +30,22 @@ function ProductDetailForAccount({ accountId, applicationId, resourceId, product
   const analysis = audits.map((audit) => findProductAnalysis(audit, product, resourceId)).find(Boolean);
   if (!application) return <StatusCard title="Loading product" />;
   if (!analysis) return <EmptyState title="No product analysis yet" cta="Run audit" href={primary ? "/audits/new" : `/accounts/${accountId}/audits/new`} />;
-  return <section className="application-detail-layout"><ApplicationSideNav application={application} accountId={accountId} primary={primary} active={`${product}:${resourceId}`} /><div className="application-detail-main"><div className="section-heading split"><div><h1>{analysis.name}</h1><p>{displayProductKind(product)} used by {application.name}. {bindingSummary(analysis)}</p></div><Link className="secondary" to={primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`}>Application</Link></div><ProductOverview product={product} analysis={analysis} />{product === "ai" ? <AIGatewayDetails gateways={(analysis as AIAnalysis).gateways ?? []} /> : null}<ProductNotes notes={analysis.notes} /><ProductRecommendations recommendations={analysis.recommendations} /><Findings findings={findings} applications={[application]} accountId={accountId} primary={primary} /></div></section>;
+  return <section className="application-detail-layout"><ApplicationSideNav application={application} accountId={accountId} primary={primary} active={`${product}:${resourceId}`} />
+    <div className="application-detail-main">
+      <div className="section-heading split">
+        <div>
+          <h1>{analysis.name}</h1>
+          <p>{displayProductKind(product)} used by {application.name}. {bindingSummary(analysis)}</p>
+          </div>
+          <Link className="secondary" to={primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`}>Application</Link>
+          </div>
+          <ProductOverview product={product} analysis={analysis} />
+          {product === "ai" ? <AIGatewayDetails gateways={(analysis as AIAnalysis).gateways ?? []} /> : null}
+          <ProductNotes notes={analysis.notes} />
+          <ProductRecommendations recommendations={analysis.recommendations} />
+          <Findings findings={findings} applications={[application]} accountId={accountId} primary={primary} />
+          </div>
+          </section>;
 }
 
 function bindingSummary(analysis: ProductAnalysis) {

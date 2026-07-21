@@ -328,20 +328,20 @@ export async function writeReportArtifact(env: AppEnv, runId: string, report: st
 
 export type SourceFileRecord = { path: string; content: string; size: number };
 
-export async function createSourceUpload(env: AppEnv, input: { accountId: string; applicationId: string; fileName: string; files: SourceFileRecord[]; gitUrl?: string }) {
+export async function createSourceUpload(env: AppEnv, input: { accountId: string; applicationId: string; fileName: string; files: SourceFileRecord[]; gitUrl?: string; model?: string }) {
   const id = newId("src");
   const now = nowIso();
   const r2Key = `source/${input.accountId}/${input.applicationId}/${id}.json`;
   await env.AUDIT_ARTIFACTS.put(r2Key, JSON.stringify({ files: input.files }, null, 2), { httpMetadata: { contentType: "application/json" } });
   await env.DB.prepare(
-    "INSERT INTO application_source_uploads (id, cloudflare_account_id, application_id, status, file_name, r2_key, files_count, git_url, progress_percent, current_step, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, 0, 'Queued', ?, ?)",
-  ).bind(id, input.accountId, input.applicationId, input.fileName, r2Key, input.files.length, input.gitUrl ?? null, now, now).run();
+    "INSERT INTO application_source_uploads (id, cloudflare_account_id, application_id, status, file_name, r2_key, files_count, git_url, source_ai_model, progress_percent, current_step, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, 0, 'Queued', ?, ?)",
+  ).bind(id, input.accountId, input.applicationId, input.fileName, r2Key, input.files.length, input.gitUrl ?? null, input.model ?? null, now, now).run();
   return { id, status: "queued", r2Key };
 }
 
 export async function getLatestSourceUpload(env: AppEnv, accountId: string, applicationId: string) {
   const upload = await env.DB.prepare(
-    "SELECT id, cloudflare_account_id as accountId, application_id as applicationId, status, file_name as fileName, r2_key as r2Key, files_count as filesCount, git_url as gitUrl, progress_percent as progressPercent, current_step as currentStep, created_at as createdAt, updated_at as updatedAt FROM application_source_uploads WHERE cloudflare_account_id = ? AND application_id = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT id, cloudflare_account_id as accountId, application_id as applicationId, status, file_name as fileName, r2_key as r2Key, files_count as filesCount, git_url as gitUrl, source_ai_model as sourceAiModel, progress_percent as progressPercent, current_step as currentStep, created_at as createdAt, updated_at as updatedAt FROM application_source_uploads WHERE cloudflare_account_id = ? AND application_id = ? ORDER BY created_at DESC LIMIT 1",
   ).bind(accountId, applicationId).first<Record<string, string | number>>();
   if (!upload) return null;
   const object = await env.AUDIT_ARTIFACTS.get(String(upload.r2Key));
@@ -360,6 +360,7 @@ export async function listSourceUploads(env: AppEnv, accountId: string) {
        su.file_name as fileName,
        su.files_count as filesCount,
        su.git_url as gitUrl,
+       su.source_ai_model as sourceAiModel,
        su.progress_percent as progressPercent,
        su.current_step as currentStep,
        su.created_at as createdAt,
@@ -386,7 +387,7 @@ export async function getSourceUploadFiles(env: AppEnv, uploadId: string) {
 }
 
 export async function getSourceUpload(env: AppEnv, uploadId: string) {
-  return await env.DB.prepare("SELECT id, application_id as applicationId, r2_key as r2Key, git_url as gitUrl FROM application_source_uploads WHERE id = ?").bind(uploadId).first<{ id: string; applicationId: string; r2Key: string; gitUrl?: string }>();
+  return await env.DB.prepare("SELECT id, application_id as applicationId, status, r2_key as r2Key, git_url as gitUrl, source_ai_model as sourceAiModel FROM application_source_uploads WHERE id = ?").bind(uploadId).first<{ id: string; applicationId: string; status: string; r2Key: string; gitUrl?: string; sourceAiModel?: string }>();
 }
 
 export async function writeSourceUploadFiles(env: AppEnv, uploadId: string, files: SourceFileRecord[]) {
@@ -400,6 +401,18 @@ export async function updateSourceUploadStatus(env: AppEnv, uploadId: string, st
   await env.DB.prepare("UPDATE application_source_uploads SET status = ?, progress_percent = COALESCE(?, progress_percent), current_step = COALESCE(?, current_step), updated_at = ? WHERE id = ?")
     .bind(status, progressPercent ?? null, currentStep ?? null, nowIso(), uploadId)
     .run();
+}
+
+export async function cancelLatestSourceUpload(env: AppEnv, accountId: string, applicationId: string) {
+  const upload = await env.DB.prepare("SELECT id, status FROM application_source_uploads WHERE cloudflare_account_id = ? AND application_id = ? ORDER BY created_at DESC LIMIT 1").bind(accountId, applicationId).first<{ id: string; status: string }>();
+  if (!upload || !["queued", "running"].includes(upload.status)) return null;
+  await updateSourceUploadStatus(env, upload.id, "cancelled", 100, "Cancelled");
+  return { id: upload.id, status: "cancelled" };
+}
+
+export async function isSourceUploadCancelled(env: AppEnv, uploadId: string) {
+  const upload = await env.DB.prepare("SELECT status FROM application_source_uploads WHERE id = ?").bind(uploadId).first<{ status: string }>();
+  return upload?.status === "cancelled";
 }
 
 export async function replaceSourceAuditFindings(env: AppEnv, uploadId: string, applicationId: string, findings: Array<{ severity: string; category: string; filePath?: string; title: string; description: string; evidence: Record<string, unknown>; recommendation: string }>) {

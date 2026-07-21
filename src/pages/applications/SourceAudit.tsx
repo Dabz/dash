@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router";
 import { ApplicationSideNav } from "../../components/ApplicationComponents";
 import { EmptyState, StatusCard } from "../../components/LoadingStates";
+import { LoadingButton } from "../../components/LoadingButton";
 import { usePrimaryAccount } from "../../hooks/usePrimaryAccount";
 import {
   getApplication,
   getApplicationSource,
   getSession,
+  cancelApplicationSourceAudit,
   uploadApplicationSource,
 } from "../../lib/api";
 import type {
@@ -16,6 +18,8 @@ import type {
   SourceFile,
   SourceUpload,
 } from "../../types";
+
+const SOURCE_AUDIT_MODELS = ["@cf/moonshotai/kimi-k2.7-code", "@cf/moonshotai/kimi-k2.6", "@cf/zai-org/glm-5.2"];
 
 export function SourceAuditPage() {
   const { applicationId = "" } = useParams();
@@ -62,7 +66,9 @@ function SourceAuditForAccount({
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [findings, setFindings] = useState<SourceAuditFinding[]>([]);
   const [csrfToken, setCsrfToken] = useState<string>();
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [pendingFormData, setPendingFormData] = useState<FormData | null>(null);
   const loadSource = () =>
     getApplicationSource(accountId, applicationId).then((data) => {
       setUpload(data.upload);
@@ -82,6 +88,7 @@ function SourceAuditForAccount({
     return () => window.clearInterval(id);
   }, [upload?.status, accountId, applicationId]);
   if (!application) return <StatusCard title="Loading source audit" />;
+  const isRunning = upload?.status === "queued" || upload?.status === "running";
   return (
     <section className="application-detail-layout">
       <ApplicationSideNav
@@ -108,32 +115,30 @@ function SourceAuditForAccount({
           />
         ) : null}
         <SourceUploadForm
-          disabled={!csrfToken || pending}
+          disabled={!csrfToken || pending || isRunning}
           pending={pending}
+          defaultModel={upload?.sourceAiModel ?? "@cf/zai-org/glm-5.2"}
           defaultGitUrl={upload?.gitUrl ?? ""}
           onSubmit={(formData) => {
             if (!csrfToken) return;
-            startTransition(() =>
-              uploadApplicationSource(
-                accountId,
-                applicationId,
-                formData,
-                csrfToken,
-              ).then(loadSource),
-            );
+            setPendingFormData(formData);
           }}
         />
+        {isRunning ? <LoadingButton className="danger" loading={stopping} disabled={!csrfToken} onClick={() => { if (!csrfToken) return; setStopping(true); return cancelApplicationSourceAudit(accountId, applicationId, csrfToken).then(loadSource).finally(() => setStopping(false)); }}>Stop source audit</LoadingButton> : null}
+        {pendingFormData ? <SourceAuditCostModal model={String(pendingFormData.get("model") ?? "@cf/zai-org/glm-5.2")} onClose={() => setPendingFormData(null)} onAccept={() => { if (!csrfToken || !pendingFormData) return; const formData = pendingFormData; setPendingFormData(null); setPending(true); uploadApplicationSource(accountId, applicationId, formData, csrfToken).then(loadSource).finally(() => setPending(false)); }} /> : null}
       </div>
     </section>
   );
 }
 
 function SourceUploadForm({
+  defaultModel,
   defaultGitUrl,
   disabled,
   pending,
   onSubmit,
 }: {
+  defaultModel: string;
   defaultGitUrl: string;
   disabled: boolean;
   pending: boolean;
@@ -154,6 +159,10 @@ function SourceUploadForm({
         ignored.
       </p>
       <label>
+        <span>Analysis model</span>
+        <select name="model" defaultValue={defaultModel}>{SOURCE_AUDIT_MODELS.map((model) => <option value={model} key={model}>{model}</option>)}</select>
+      </label>
+      <label>
         <span>Git URL</span>
         <input
           name="gitUrl"
@@ -171,11 +180,13 @@ function SourceUploadForm({
           accept=".zip,.ts,.tsx,.js,.jsx,.json,.jsonc,.toml,.md,.yml,.yaml,.css,.html,.txt"
         />
       </label>
-      <button className="primary" disabled={disabled}>
-        {pending ? "Uploading..." : "Audit application source code"}
-      </button>
+      <LoadingButton className="primary" type="submit" loading={pending} disabled={disabled}>Audit application source code</LoadingButton>
     </form>
   );
+}
+
+function SourceAuditCostModal({ model, onAccept, onClose }: { model: string; onAccept: () => void; onClose: () => void }) {
+  return createPortal(<div className="modal-backdrop" onClick={onClose}><section className="card recommendation-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={onClose}>Close</button><span className="badge medium">AI cost notice</span><h2>Run source audit with Workers AI?</h2><p>This source audit will execute <strong>{model}</strong> inside your Cloudflare account using the Cloudflare AI REST API. The request can incur Workers AI usage costs on that account.</p><p>Continue only if you accept that this AI analysis may generate Cloudflare charges.</p><div className="actions compact"><LoadingButton className="primary" onClick={onAccept}>Accept and start audit</LoadingButton><button className="secondary" onClick={onClose}>Cancel</button></div></section></div>, document.body);
 }
 
 function SourceAuditSummary({
@@ -189,6 +200,10 @@ function SourceAuditSummary({
 }) {
   return (
     <>
+      { upload.status !== "completed" ? (
+        <SourceAuditProgress upload={upload} />
+      ): <></>
+      }
       <div className="metrics mini">
         <div className="metric">
           <span>Status</span>
@@ -222,9 +237,7 @@ function SourceAuditSummary({
           <h2>No source findings</h2>
           <p>No architecture risks were found in the uploaded source sample.</p>
         </div>
-      ) : (
-        <SourceAuditProgress upload={upload} />
-      )}
+      ) : (<></>)}
       {files.length ? (
         <div className="card">
           <h2>Source code</h2>

@@ -16,13 +16,15 @@ type WranglerConfig = Record<string, unknown> & {
   observability?: unknown;
 };
 
-export async function reviewSource(files: SourceFileRecord[], ai?: Ai): Promise<SourceFindingInput[]> {
+type SourceAIOptions = { accountId: string; accessToken: string; model: string };
+
+export async function reviewSource(files: SourceFileRecord[], aiOptions?: SourceAIOptions): Promise<SourceFindingInput[]> {
   const deterministicFindings = deterministicReviewSource(files);
-  if (!ai || !files.length) return deterministicFindings;
+  if (!aiOptions || !files.length) return deterministicFindings;
   try {
-    return dedupeFindings([...deterministicFindings, ...(await aiReviewSource(files, ai))]);
+    return dedupeFindings([...deterministicFindings, ...(await aiReviewSource(files, aiOptions))]);
   } catch (error) {
-    return [...deterministicFindings, { severity: "info", category: "architecture", title: "AI source review could not be completed", description: error instanceof Error ? error.message : "Workers AI did not return a usable source review.", evidence: { model: "@cf/zai-org/glm-5.2" }, recommendation: "Review deterministic findings and retry the source audit if AI-assisted recommendations are required." }];
+    return [...deterministicFindings, { severity: "info", category: "architecture", title: "AI source review could not be completed", description: error instanceof Error ? error.message : "Workers AI did not return a usable source review.", evidence: { model: aiOptions.model, api: `/accounts/${aiOptions.accountId}/ai/run/${aiOptions.model}` }, recommendation: "Review deterministic findings and retry the source audit if AI-assisted recommendations are required." }];
   }
 }
 
@@ -44,14 +46,23 @@ function deterministicReviewSource(files: SourceFileRecord[]): SourceFindingInpu
   return findings;
 }
 
-async function aiReviewSource(files: SourceFileRecord[], ai: Ai): Promise<SourceFindingInput[]> {
-  const response = await ai.run("@cf/zai-org/glm-5.2", {
-    messages: [
-      { role: "system", content: "You are a Cloudflare architecture reviewer. Return only compact JSON. Focus on architecture, cost, primitive selection, and security. Do not report ordinary code style or lint issues." },
-      { role: "user", content: buildAIPrompt(files) },
+async function aiReviewSource(files: SourceFileRecord[], options: SourceAIOptions): Promise<SourceFindingInput[]> {
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${options.accountId}/ai/run/${options.model}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${options.accessToken}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      response_format: {
+        type: "json_object"
+      },
+      messages: [
+        { role: "system", content: "You are a Cloudflare architecture reviewer. Return only compact JSON. Focus on architecture, cost, primitive selection, and security. Do not report ordinary code style or lint issues." },
+        { role: "user", content: buildAIPrompt(files) },
     ],
+    }),
   });
-  return parseAIFindings(response).slice(0, 8);
+  const data = await response.json() as unknown;
+  if (!response.ok) throw new Error(`Cloudflare AI REST API failed: ${response.status}`);
+  return parseAIFindings(data).map((finding) => ({ ...finding, evidence: { model: options.model, api: `/accounts/${options.accountId}/ai/run/${options.model}`, ...finding.evidence } })).slice(0, 8);
 }
 
 function buildAIPrompt(files: SourceFileRecord[]) {
@@ -102,7 +113,7 @@ function normalizeAIFinding(value: unknown): SourceFindingInput | null {
     filePath: typeof item.filePath === "string" ? item.filePath : undefined,
     title: item.title,
     description: item.description,
-    evidence: typeof item.evidence === "object" && item.evidence !== null ? item.evidence as Record<string, unknown> : { model: "@cf/zai-org/glm-5.2" },
+    evidence: typeof item.evidence === "object" && item.evidence !== null ? item.evidence as Record<string, unknown> : {},
     recommendation: item.recommendation,
   };
 }

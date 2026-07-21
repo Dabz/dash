@@ -32,6 +32,8 @@ export type SourceAuditWorkflowInput = {
   uploadId: string;
   accountId: string;
   applicationId: string;
+  connectionId: string;
+  model: string;
 };
 
 export type ProgressEvent = {
