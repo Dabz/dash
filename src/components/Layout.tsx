@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { LoadingButton } from "./LoadingButton";
 import { getSession, listAccounts, listApplications, listProductInstances, logout } from "../lib/api";
 import type { AccountConnection, Application, ProductInstance, SessionResponse } from "../types";
+import type { ProductKind } from "../utils/productRoutes";
 
 type NavSearchResult = { href: string; kind: "Application" | "D1" | "KV"; subtitle: string; title: string };
+type BreadcrumbItem = { label: string; href?: string };
 
 export function Layout() {
   const [session, setSession] = useState<SessionResponse>({ authenticated: false });
@@ -49,6 +51,7 @@ export function Layout() {
   }, [account]);
 
   const searchResults = useMemo(() => searchNavigation(searchQuery, searchData), [searchData, searchQuery]);
+  const breadcrumbs = useMemo(() => buildBreadcrumbs(routeLocation.pathname, account, searchData), [account, routeLocation.pathname, searchData]);
 
   return (
     <div className={`shell ${session.authenticated && account ? "dash-shell" : "public-shell"}`}>
@@ -95,7 +98,7 @@ export function Layout() {
             </nav>
           </aside>
           <header className="dash-topbar">
-            <div className="breadcrumbs"><span>Developer Platform</span><span>›</span><strong>DashDoctor</strong></div>
+            <Breadcrumbs items={breadcrumbs} />
             <div className="top-actions"><span>✦ Ask AI</span><span>♟</span></div>
           </header>
         </>
@@ -107,6 +110,115 @@ export function Layout() {
       </main>
     </div>
   );
+}
+
+function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
+  return (
+    <nav className="breadcrumbs" aria-label="Breadcrumb">
+      {items.map((item, index) => (
+        <Fragment key={`${item.href ?? item.label}:${index}`}>
+          {index > 0 ? <span aria-hidden="true">›</span> : null}
+          {item.href && index < items.length - 1 ? <Link to={item.href}>{item.label}</Link> : <strong>{item.label}</strong>}
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
+function buildBreadcrumbs(pathname: string, account: AccountConnection | undefined, data: { applications: Application[]; d1: ProductInstance[]; kv: ProductInstance[] }): BreadcrumbItem[] {
+  const parts = pathname.split("/").filter(Boolean);
+  if (!parts.length) return [{ label: "DashDoctor" }];
+
+  const root: BreadcrumbItem[] = [{ label: "DashDoctor", href: "/" }];
+  if (parts[0] === "accounts") {
+    if (parts.length === 1) return [...root, { label: "Accounts" }];
+    const accountId = parts[1];
+    const accountLabel = account?.accountId === accountId ? account.accountName : "Account";
+    const accountItems: BreadcrumbItem[] = [...root, { label: "Accounts", href: "/accounts" }, { label: accountLabel, href: `/accounts/${accountId}` }];
+    return topicBreadcrumbs(accountItems, parts.slice(2), `/accounts/${accountId}`, data);
+  }
+
+  return topicBreadcrumbs(root, parts, "", data);
+}
+
+function topicBreadcrumbs(base: BreadcrumbItem[], parts: string[], prefix: string, data: { applications: Application[]; d1: ProductInstance[]; kv: ProductInstance[] }): BreadcrumbItem[] {
+  if (!parts.length) return base.map((item, index) => index === base.length - 1 ? { label: item.label } : item);
+  const section = parts[0];
+
+  if (section === "applications") return applicationBreadcrumbs(base, parts, prefix, data);
+  if (section === "source") return [...base, { label: "Source code" }];
+  if (section === "audits") return auditBreadcrumbs(base, parts, prefix);
+  if (section === "recommendations" || section === "findings") return [...base, { label: "Recommendations" }];
+  if (section === "recents") return [...base, { label: "Recents" }];
+  if (section === "limits") return [...base, { label: "Limits" }];
+  if (section === "checks") return [...base, { label: "Checks" }];
+  if (section === "settings") return [...base, { label: "Settings" }];
+  if (section === "login") return [...base, { label: "Login" }];
+  if (isProductListSection(section)) return [...base, { label: productSectionLabel(section) }];
+  return [...base, { label: titleize(section) }];
+}
+
+function applicationBreadcrumbs(base: BreadcrumbItem[], parts: string[], prefix: string, data: { applications: Application[]; d1: ProductInstance[]; kv: ProductInstance[] }): BreadcrumbItem[] {
+  const applicationsHref = `${prefix}/applications`;
+  if (parts.length === 1) return [...base, { label: "Applications" }];
+
+  const applicationId = parts[1];
+  const application = data.applications.find((candidate) => candidate.id === applicationId);
+  const applicationHref = `${applicationsHref}/${applicationId}`;
+  const items: BreadcrumbItem[] = [...base, { label: "Applications", href: applicationsHref }, { label: application?.name ?? "Application", href: applicationHref }];
+
+  if (parts.length === 2) return items.map((item, index) => index === items.length - 1 ? { label: item.label } : item);
+  if (parts[2] === "source") return [...items, { label: "Source audit" }];
+  if (isApplicationProductSection(parts[2])) {
+    const product = parts[2];
+    const resourceId = parts[3];
+    const productHref = productListHref(product, prefix);
+    const productItem: BreadcrumbItem = productHref ? { label: productSectionLabel(product), href: productHref } : { label: productSectionLabel(product) };
+    if (!resourceId) return [...items, { label: productItem.label }];
+    return [...items, productItem, { label: resourceLabel(product, resourceId, application, data) }];
+  }
+  return [...items, { label: titleize(parts[2]) }];
+}
+
+function auditBreadcrumbs(base: BreadcrumbItem[], parts: string[], prefix: string): BreadcrumbItem[] {
+  const auditsHref = `${prefix}/audits`;
+  if (parts.length === 1) return [...base, { label: "Audits" }];
+  if (parts[1] === "new") return [...base, { label: "Audits", href: auditsHref }, { label: "New audit" }];
+  return [...base, { label: "Audits", href: auditsHref }, { label: "Audit report" }];
+}
+
+function resourceLabel(product: ProductKind | "d1", resourceId: string, application: Application | undefined, data: { d1: ProductInstance[]; kv: ProductInstance[] }) {
+  const fromApplication = application?.resources.find((resource) => resource.resourceId === resourceId || resource.id === resourceId);
+  if (fromApplication) return fromApplication.bindingName ?? fromApplication.resourceName;
+  if (product === "d1") return data.d1.find((database) => database.resourceId === resourceId || database.id === resourceId)?.resourceName ?? "D1 database";
+  if (product === "kv") return data.kv.find((namespace) => namespace.resourceId === resourceId || namespace.id === resourceId)?.resourceName ?? "KV namespace";
+  return productSectionLabel(product);
+}
+
+function productListHref(product: ProductKind | "d1", prefix: string) {
+  if (["d1", "kv", "ai-gateway"].includes(product)) return `${prefix}/${product}`;
+  return undefined;
+}
+
+function isProductListSection(section: string): section is ProductKind | "d1" {
+  return isApplicationProductSection(section) || section === "d1";
+}
+
+function isApplicationProductSection(section: string): section is ProductKind | "d1" {
+  return ["d1", "kv", "ai", "ai-gateway", "vectorize", "durable-objects"].includes(section);
+}
+
+function productSectionLabel(product: ProductKind | "d1") {
+  if (product === "d1") return "D1 SQLite Database";
+  if (product === "kv") return "Workers KV";
+  if (product === "ai") return "Workers AI";
+  if (product === "ai-gateway") return "AI Gateway";
+  if (product === "vectorize") return "Vectorize";
+  return "Durable Objects";
+}
+
+function titleize(value: string) {
+  return value.split("-").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
 }
 
 function isProductInstance(value: unknown): value is ProductInstance {

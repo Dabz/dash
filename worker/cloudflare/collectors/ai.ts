@@ -1,6 +1,9 @@
 import type { AIGatewayAnalysis, AIAnalysis, DiscoveredApplication, ProductRecommendation } from "../../types";
 import { CloudflareApiClient } from "../rest-client";
 
+const WORKERS_AI_FREE_NEURONS_PER_DAY = 10_000;
+const WORKERS_AI_PAID_RATE_USD_PER_THOUSAND_NEURONS = 0.011;
+
 type AIGatewayApi = Record<string, unknown> & {
   id?: string;
   name?: string;
@@ -39,24 +42,29 @@ export async function collectAIGatewayAnalyses(client: CloudflareApiClient, acco
 }
 
 export async function collectAIAnalyses(_client: CloudflareApiClient, _accountId: string, applications: DiscoveredApplication[], gateways: AIGatewayAnalysis[]) {
+  void gateways;
   const aiApps = applications.filter((application) => application.resources.some((resource) => resource.resourceType === "ai"));
   if (!aiApps.length) return [];
-  const bindingNames = new Set<string>();
-  for (const application of aiApps) for (const resource of application.resources.filter((item) => item.resourceType === "ai")) if (resource.bindingName) bindingNames.add(resource.bindingName);
-  const analysis: AIAnalysis = { id: "workers-ai", name: "Workers AI", bindingNames: Array.from(bindingNames), applicationNames: aiApps.map((app) => app.name), gatewayCount: gateways.length, gateways, recommendations: [], visibility: "complete", notes: [] };
-  analysis.recommendations = buildAIRecommendations(analysis);
-  return [analysis];
+  const analysesByBinding = new Map<string, AIAnalysis & { bindingNamesSet: Set<string>; applicationNamesSet: Set<string> }>();
+  for (const application of aiApps) {
+    for (const resource of application.resources.filter((item) => item.resourceType === "ai")) {
+      const id = resource.resourceId || resource.bindingName || resource.resourceName || "workers-ai";
+      const existing = analysesByBinding.get(id) ?? { id, name: resource.bindingName ?? resource.resourceName ?? id, bindingNames: [], applicationNames: [], bindingNamesSet: new Set<string>(), applicationNamesSet: new Set<string>(), freeAllocationNeuronsPerDay: WORKERS_AI_FREE_NEURONS_PER_DAY, paidRateUsdPerThousandNeurons: WORKERS_AI_PAID_RATE_USD_PER_THOUSAND_NEURONS, utilizationSource: "unavailable", recommendations: [], visibility: "partial", notes: ["Workers AI neuron and cost utilization is available in the Workers AI dashboard, but per-binding utilization was not available through the collected account APIs."] };
+      if (resource.bindingName) existing.bindingNamesSet.add(resource.bindingName);
+      existing.applicationNamesSet.add(application.name);
+      analysesByBinding.set(id, existing);
+    }
+  }
+  return Array.from(analysesByBinding.values()).map((analysis) => {
+    analysis.bindingNames = Array.from(analysis.bindingNamesSet);
+    analysis.applicationNames = Array.from(analysis.applicationNamesSet);
+    analysis.recommendations = buildAIRecommendations();
+    return { id: analysis.id, name: analysis.name, bindingNames: analysis.bindingNames, applicationNames: analysis.applicationNames, neuronUsage: analysis.neuronUsage, estimatedCostUsd: analysis.estimatedCostUsd, freeAllocationNeuronsPerDay: analysis.freeAllocationNeuronsPerDay, paidRateUsdPerThousandNeurons: analysis.paidRateUsdPerThousandNeurons, utilizationSource: analysis.utilizationSource, recommendations: analysis.recommendations, visibility: analysis.visibility, notes: analysis.notes };
+  });
 }
 
-function buildAIRecommendations(analysis: AIAnalysis): ProductRecommendation[] {
-  const recommendations: ProductRecommendation[] = [];
-  if (!analysis.gatewayCount) {
-    recommendations.push({ id: "ai.gateway", severity: "medium", title: "Route AI calls through AI Gateway", description: "AI Gateway provides analytics, logging, caching, rate limiting, and spend controls for Workers AI and third-party models.", evidence: { gatewayCount: analysis.gatewayCount ?? 0, applications: analysis.applicationNames }, recommendation: "Use AI Gateway for production AI traffic and configure logging, caching, rate limits, and spend limits." });
-  }
-  if (analysis.applicationNames.length > 0 && !analysis.gateways.some((gateway) => gateway.spendLimitsEnabled)) {
-    recommendations.push({ id: "ai.spend_limits", severity: "low", title: "Configure AI spend limits", description: "AI Gateway supports spend limits to prevent unexpected model costs.", evidence: { applications: analysis.applicationNames, gatewayCount: analysis.gatewayCount ?? 0 }, recommendation: "Add gateway spend limits by model, provider, user, or application metadata where supported." });
-  }
-  return recommendations;
+function buildAIRecommendations(): ProductRecommendation[] {
+  return [];
 }
 
 function buildAIGatewayRecommendations(gateway: AIGatewayAnalysis): ProductRecommendation[] {

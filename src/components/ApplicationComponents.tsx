@@ -1,8 +1,12 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import type { Application } from "../types";
 import type { ApplicationRecommendationCounts } from "../utils/applicationRecommendations";
 import { displayResourceType } from "../utils/display";
 import { type ProductKind, productResourceHref } from "../utils/productRoutes";
+
+type ApplicationSortKey = "name" | "primaryWorkerName" | "codeAudit" | "recommendations" | "highOrMore" | "resources" | "confidence" | "lastSeenAt";
+type SortDirection = "asc" | "desc";
 
 export function ApplicationCard({ application, accountId, primary, sourceAuditStatus }: { application: Application; accountId: string; primary: boolean; sourceAuditStatus?: SourceAuditStatus }) {
   const href = primary ? `/applications/${application.id}` : `/accounts/${accountId}/applications/${application.id}`;
@@ -13,18 +17,36 @@ export type SourceAuditStatus = "completed" | "failed" | "missing" | "pending";
 
 export function ApplicationTable({ applications, accountId, primary, recommendationCounts = {}, sourceAuditStatus, emptyText = "No applications found." }: { applications: Application[]; accountId: string; primary: boolean; recommendationCounts?: ApplicationRecommendationCounts; sourceAuditStatus?: Record<string, SourceAuditStatus>; emptyText?: string }) {
   const showSourceAudit = Boolean(sourceAuditStatus);
+  const [sort, setSort] = useState<{ key: ApplicationSortKey; direction: SortDirection }>({ key: "name", direction: "asc" });
+  const sortedApplications = useMemo(() => sortApplications(applications, sort.key, sort.direction, recommendationCounts, sourceAuditStatus), [applications, recommendationCounts, sort, sourceAuditStatus]);
+  const sortBy = (key: ApplicationSortKey) => setSort((current) => current.key === key ? { key, direction: current.direction === "asc" ? "desc" : "asc" } : { key, direction: "asc" });
+
   return (
     <div className="data-table-wrap">
       <table className="data-table application-table">
         <thead>
-          <tr><th>Name</th><th>Primary Worker</th>{showSourceAudit ? <th>Code audit</th> : null}<th>Recommendations</th><th>High+</th><th>Resources</th><th>Confidence</th><th>Last Seen</th></tr>
+          <tr>
+            <SortableApplicationHeader label="Name" sortKey="name" activeSort={sort} onSort={sortBy} />
+            <SortableApplicationHeader label="Primary Worker" sortKey="primaryWorkerName" activeSort={sort} onSort={sortBy} />
+            {showSourceAudit ? <SortableApplicationHeader label="Code audit" sortKey="codeAudit" activeSort={sort} onSort={sortBy} /> : null}
+            <SortableApplicationHeader label="Recommendations" sortKey="recommendations" activeSort={sort} onSort={sortBy} />
+            <SortableApplicationHeader label="High+" sortKey="highOrMore" activeSort={sort} onSort={sortBy} />
+            <SortableApplicationHeader label="Resources" sortKey="resources" activeSort={sort} onSort={sortBy} />
+            <SortableApplicationHeader label="Confidence" sortKey="confidence" activeSort={sort} onSort={sortBy} />
+            <SortableApplicationHeader label="Last Seen" sortKey="lastSeenAt" activeSort={sort} onSort={sortBy} />
+          </tr>
         </thead>
         <tbody>
-          {applications.length ? applications.map((application) => <ApplicationTableRow application={application} accountId={accountId} primary={primary} recommendationCounts={recommendationCounts} sourceAuditStatus={sourceAuditStatus} key={application.id} />) : <tr><td colSpan={showSourceAudit ? 8 : 7}>{emptyText}</td></tr>}
+          {sortedApplications.length ? sortedApplications.map((application) => <ApplicationTableRow application={application} accountId={accountId} primary={primary} recommendationCounts={recommendationCounts} sourceAuditStatus={sourceAuditStatus} key={application.id} />) : <tr><td colSpan={showSourceAudit ? 8 : 7}>{emptyText}</td></tr>}
         </tbody>
       </table>
     </div>
   );
+}
+
+function SortableApplicationHeader({ label, sortKey, activeSort, onSort }: { label: string; sortKey: ApplicationSortKey; activeSort: { key: ApplicationSortKey; direction: SortDirection }; onSort: (key: ApplicationSortKey) => void }) {
+  const active = activeSort.key === sortKey;
+  return <th aria-sort={active ? (activeSort.direction === "asc" ? "ascending" : "descending") : "none"}><button className="table-sort-button" type="button" onClick={() => onSort(sortKey)}>{label}<span aria-hidden="true">{active ? (activeSort.direction === "asc" ? "↑" : "↓") : "↕"}</span></button></th>;
 }
 
 function ApplicationTableRow({ application, accountId, primary, recommendationCounts, sourceAuditStatus }: { application: Application; accountId: string; primary: boolean; recommendationCounts: ApplicationRecommendationCounts; sourceAuditStatus?: Record<string, SourceAuditStatus> }) {
@@ -110,4 +132,35 @@ function formatDate(value: string) {
 function ProductNavSection({ title, product, resources, application, accountId, primary, active }: { title: string; product: ProductKind; resources: Application["resources"]; application: Application; accountId: string; primary: boolean; active: string }) {
   if (!resources.length) return null;
   return <>{<div className="side-nav-section-title">{title}</div>}{resources.map((resource) => <Link className={active === `${product}:${resource.resourceId}` ? "active" : ""} key={resource.id} to={productResourceHref(resource.resourceType, application.id, resource.resourceId, accountId, primary)!} title={resource.resourceName}>{resource.bindingName ?? resource.resourceName}</Link>)}</>;
+}
+
+function sortApplications(applications: Application[], key: ApplicationSortKey, direction: SortDirection, recommendationCounts: ApplicationRecommendationCounts, sourceAuditStatus?: Record<string, SourceAuditStatus>) {
+  const multiplier = direction === "asc" ? 1 : -1;
+  return [...applications].sort((a, b) => {
+    const result = compareApplicationValue(applicationSortValue(a, key, recommendationCounts, sourceAuditStatus), applicationSortValue(b, key, recommendationCounts, sourceAuditStatus));
+    return result === 0 ? compareApplicationValue(a.name, b.name) : result * multiplier;
+  });
+}
+
+function applicationSortValue(application: Application, key: ApplicationSortKey, recommendationCounts: ApplicationRecommendationCounts, sourceAuditStatus?: Record<string, SourceAuditStatus>) {
+  const counts = recommendationCounts[application.id] ?? { total: 0, highOrMore: 0 };
+  if (key === "codeAudit") return sourceAuditStatus?.[application.id] ?? "missing";
+  if (key === "recommendations") return counts.total;
+  if (key === "highOrMore") return counts.highOrMore;
+  if (key === "resources") return application.resources.length;
+  if (key === "confidence") return application.discoveryConfidence;
+  if (key === "lastSeenAt") return Date.parse(application.lastSeenAt);
+  return application[key];
+}
+
+function compareApplicationValue(left: string | number | undefined, right: string | number | undefined) {
+  const normalizedLeft = normalizeSortValue(left);
+  const normalizedRight = normalizeSortValue(right);
+  if (typeof normalizedLeft === "number" && typeof normalizedRight === "number") return normalizedLeft - normalizedRight;
+  return String(normalizedLeft).localeCompare(String(normalizedRight), undefined, { numeric: true, sensitivity: "base" });
+}
+
+function normalizeSortValue(value: string | number | undefined) {
+  if (typeof value === "number") return Number.isNaN(value) ? -Infinity : value;
+  return value ?? "";
 }

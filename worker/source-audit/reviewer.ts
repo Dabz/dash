@@ -142,7 +142,9 @@ async function callWorkersAI(options: SourceAIOptions, body: Record<string, unkn
 }
 
 function buildAgentSystemPrompt() {
+  const currentDate = currentISODate();
   return `You are a Cloudflare architecture source audit agent. Return only compact JSON in the final answer.
+Current date: ${currentDate}. Use this date when judging whether Workers compatibility_date values are current, stale, or in the future.
 
 Scope:
 - Focus on Cloudflare architecture, cost, primitive selection, deployment, reliability, observability, and security.
@@ -161,6 +163,7 @@ Final JSON shape:
 }
 
 function buildAgentInitialPrompt(files: SourceFileRecord[], deterministicFindings: SourceFindingInput[]) {
+  const currentDate = currentISODate();
   const manifest = files
     .sort((a, b) => pathPriorityForPrompt(a.path) - pathPriorityForPrompt(b.path) || a.path.localeCompare(b.path))
     .map((file) => ({ path: file.path, size: file.size, language: languageForPath(file.path), priority: pathPriorityForPrompt(file.path) }));
@@ -168,7 +171,7 @@ function buildAgentInitialPrompt(files: SourceFileRecord[], deterministicFinding
   const wranglerContext = wranglerFiles.length
     ? wranglerFiles.map((file) => `--- ${file.path} (${file.size} bytes) ---\n${file.content.slice(0, MAX_INITIAL_WRANGLER_BYTES)}`).join("\n\n")
     : "No wrangler.jsonc, wrangler.json, or wrangler.toml file was included in the upload.";
-  return `Review this Cloudflare application source upload. Evaluate exactly these areas:
+  return `Review this Cloudflare application source upload. Current date: ${currentDate}. Evaluate exactly these areas:
 1. costs can be optimized
 2. whether the app uses the right Cloudflare primitives
 3. whether the application is secure, observable, reliable, and deployable on Cloudflare
@@ -400,12 +403,17 @@ function languageForPath(path: string) {
 }
 
 function buildAIPrompt(files: SourceFileRecord[]) {
+  const currentDate = currentISODate();
   const snippets = files
     .sort((a, b) => pathPriorityForPrompt(a.path) - pathPriorityForPrompt(b.path))
     .slice(0, 35)
     .map((file) => `--- ${file.path} (${file.size} bytes) ---\n${file.content.slice(0, 6000)}`)
     .join("\n\n");
-  return `Review this Cloudflare application source upload. Evaluate exactly these areas:\n1. costs can be optimized\n2. whether the app uses the right Cloudflare primitives\n3. whether the application is secure\n\nReturn JSON with this shape only:\n{"findings":[{"severity":"critical|high|medium|low|info","category":"cost|architecture|security|observability|deployment|maintainability","filePath":"optional file path","title":"short title","description":"specific evidence-backed description","evidence":{"files":["path"]},"recommendation":"concrete remediation"}]}\n\nSource files:\n${snippets}`;
+  return `Review this Cloudflare application source upload. Current date: ${currentDate}. Use this date when judging whether Workers compatibility_date values are current, stale, or in the future. Evaluate exactly these areas:\n1. costs can be optimized\n2. whether the app uses the right Cloudflare primitives\n3. whether the application is secure\n\nReturn JSON with this shape only:\n{"findings":[{"severity":"critical|high|medium|low|info","category":"cost|architecture|security|observability|deployment|maintainability","filePath":"optional file path","title":"short title","description":"specific evidence-backed description","evidence":{"files":["path"]},"recommendation":"concrete remediation"}]}\n\nSource files:\n${snippets}`;
+}
+
+function currentISODate() {
+  return new Date().toISOString().slice(0, 10);
 }
 
 function parseAIFindings(response: unknown): SourceFindingInput[] {

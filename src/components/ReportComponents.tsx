@@ -200,7 +200,7 @@ function sourceApiCall(finding: Finding) {
   if (finding.evidence.source === "graphql-http-analytics" || finding.title.includes("HTTP error")) return "POST /graphql (viewer.accounts.httpRequestsAdaptiveGroups)";
   if (finding.resourceType === "d1") return `GET /accounts/${account}/d1/database/${finding.evidence.databaseId ?? finding.resourceId}; POST /accounts/${account}/d1/database/${finding.evidence.databaseId ?? finding.resourceId}/query`;
   if (finding.resourceType === "kv") return `GET /accounts/${account}/storage/kv/namespaces/${finding.resourceId}/keys?limit=100`;
-  if (finding.resourceType === "ai") return `GET /accounts/${account}/ai-gateway/gateways`;
+  if (finding.resourceType === "ai") return `GET /accounts/${account}/workers/workers (Worker bindings include Workers AI)`;
   if (finding.resourceType === "zone" && finding.title.includes("Always Use HTTPS")) return `GET /zones/${finding.resourceId}/settings/always_use_https`;
   if (finding.resourceType === "zone" && finding.title.includes("SSL")) return `GET /zones/${finding.resourceId}/settings/ssl`;
   if (finding.resourceType === "zone" && finding.title.includes("DNSSEC")) return `GET /zones/${finding.resourceId}/dnssec`;

@@ -30,6 +30,21 @@ export function AIGatewayDetails({ gateways }: { gateways: AIGatewayAnalysis[] }
   );
 }
 
+export function AIBindingDetails({ analysis }: { analysis: AIAnalysis }) {
+  return (
+    <div className="card">
+      <h2>Workers AI utilization</h2>
+      <p>Workers AI billing is based on Neurons. This view intentionally excludes AI Gateway controls and recommendations.</p>
+      <div className="data-table-wrap">
+        <table className="data-table">
+          <thead><tr><th>Binding</th><th>Neurons</th><th>Free allocation</th><th>Estimated cost</th><th>Source</th></tr></thead>
+          <tbody><tr><td>{analysis.bindingNames.join(", ") || analysis.name}</td><td>{formatOptionalNumber(analysis.neuronUsage)}</td><td>{formatOptionalNumber(analysis.freeAllocationNeuronsPerDay)} / day</td><td>{formatMoney(analysis.estimatedCostUsd)}</td><td>{analysis.utilizationSource ?? "unavailable"}</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
   if (product === "kv") {
     const kv = analysis as KVNamespaceAnalysis;
@@ -37,7 +52,7 @@ function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
   }
   if (product === "ai") {
     const ai = analysis as AIAnalysis;
-    return [{ label: "Gateways", value: ai.gatewayCount?.toString() ?? "--" }, { label: "Applications", value: ai.applicationNames.length.toString() }, { label: "Recommendations", value: ai.recommendations.length.toString() }, { label: "Visibility", value: ai.visibility }];
+    return [{ label: "Neurons", value: formatOptionalNumber(ai.neuronUsage) }, { label: "Free allocation", value: `${formatOptionalNumber(ai.freeAllocationNeuronsPerDay)} / day` }, { label: "Estimated cost", value: formatMoney(ai.estimatedCostUsd) }, { label: "Rate", value: ai.paidRateUsdPerThousandNeurons === undefined ? "--" : `$${ai.paidRateUsdPerThousandNeurons.toFixed(3)} / 1k neurons` }];
   }
   if (product === "ai-gateway") {
     const gateway = analysis as AIGatewayAnalysis;
@@ -58,6 +73,14 @@ function productMetrics(product: ProductKind, analysis: ProductAnalysis) {
 function displayBoolean(value?: boolean) {
   if (value === undefined) return "--";
   return value ? "On" : "Off";
+}
+
+function formatOptionalNumber(value?: number) {
+  return value === undefined ? "--" : formatNumber(value);
+}
+
+function formatMoney(value?: number) {
+  return value === undefined ? "--" : new Intl.NumberFormat("en", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(value);
 }
 
 function formatDate(value?: string) {

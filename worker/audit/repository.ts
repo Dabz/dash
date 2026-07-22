@@ -219,13 +219,9 @@ export async function listProductInstances(env: AppEnv, accountId: string, resou
 
 export async function listAIGatewayInstances(env: AppEnv, accountId: string) {
   const latestSummary = await latestAuditSummary(env, accountId);
-  const aiApplication = latestSummary.applications?.find((application) => application.resources.some((resource) => resource.resourceType === "ai"));
   const now = nowIso();
   return (latestSummary.aiGateways ?? []).map((gateway) => ({
     id: gateway.id,
-    applicationId: aiApplication?.id,
-    applicationName: aiApplication?.name,
-    primaryWorkerName: aiApplication?.primaryWorkerName,
     resourceType: "ai_gateway",
     resourceId: gateway.id,
     resourceName: gateway.name,
@@ -313,6 +309,47 @@ export async function getFindings(env: AppEnv, userId: string, accountId: string
     docsUrl: row.docs_url,
     fingerprint: row.fingerprint,
     createdAt: row.created_at,
+  }));
+}
+
+export async function getAccountSourceAuditFindings(env: AppEnv, accountId: string) {
+  const rows = await env.DB.prepare(
+    `SELECT
+       sf.id,
+       sf.source_upload_id as uploadId,
+       sf.application_id as applicationId,
+       sf.severity,
+       sf.category,
+       sf.file_path as filePath,
+       sf.title,
+       sf.description,
+       sf.evidence_json as evidenceJson,
+       sf.recommendation,
+       sf.created_at as createdAt,
+       a.name as applicationName
+     FROM source_audit_findings sf
+     JOIN application_source_uploads su ON su.id = sf.source_upload_id
+     LEFT JOIN applications a ON a.id = sf.application_id
+     WHERE su.cloudflare_account_id = ?
+     ORDER BY sf.created_at DESC
+     LIMIT 200`,
+  ).bind(accountId).all<Record<string, unknown>>();
+  return rows.results.map((row) => ({
+    id: row.id,
+    auditRunId: row.uploadId,
+    moduleKey: "source_code",
+    category: normalizeSourceCategory(String(row.category ?? "maintainability")),
+    severity: normalizeSourceSeverity(String(row.severity ?? "medium")),
+    confidence: "medium",
+    resourceType: "source_code",
+    resourceId: row.applicationId,
+    resourceName: row.applicationName ?? row.applicationId,
+    title: row.title,
+    description: row.description,
+    evidence: { uploadId: row.uploadId, filePath: row.filePath, ...JSON.parse(String(row.evidenceJson ?? "{}")) },
+    recommendation: row.recommendation,
+    docsUrl: null,
+    createdAt: row.createdAt,
   }));
 }
 

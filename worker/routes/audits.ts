@@ -2,7 +2,7 @@ import { getAgentByName } from "agents";
 import type { AppEnv, Session } from "../types";
 import { getConnectionForAccount } from "../auth/oauth";
 import { assertCsrf } from "../auth/sessions";
-import { deleteAuditRun, getAuditRun, getFindings, listAuditRuns } from "../audit/repository";
+import { deleteAuditRun, getAccountSourceAuditFindings, getAuditRun, getFindings, listAuditRuns } from "../audit/repository";
 import { json, methodNotAllowed, notFound, readJson } from "../lib/json";
 import { auditSessionAgentName } from "../agents/names";
 
@@ -23,7 +23,9 @@ export async function handleAudits(request: Request, env: AppEnv, session: Sessi
   }
 
   if (request.method === "GET" && pathParts.length === 1 && pathParts[0] === "findings") {
-    return json({ findings: await getFindings(env, session.userId, accountId) });
+    const findings = await getFindings(env, session.userId, accountId);
+    const sourceFindings = await getAccountSourceAuditFindings(env, accountId);
+    return json({ findings: dedupeFindings([...sourceFindings, ...findings]) });
   }
 
   if (request.method === "GET" && pathParts.length === 1) {
@@ -44,4 +46,15 @@ export async function handleAudits(request: Request, env: AppEnv, session: Sessi
   }
 
   return request.method === "GET" || request.method === "POST" ? notFound() : methodNotAllowed();
+}
+
+function dedupeFindings(findings: Array<{ resourceType?: unknown; resourceId?: unknown; title?: unknown; evidence?: unknown; createdAt?: unknown }>) {
+  const seen = new Set<string>();
+  return findings.filter((finding) => {
+    const evidence = typeof finding.evidence === "object" && finding.evidence !== null ? finding.evidence as Record<string, unknown> : {};
+    const key = `${finding.resourceType ?? ""}:${finding.resourceId ?? ""}:${finding.title ?? ""}:${evidence.filePath ?? ""}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }

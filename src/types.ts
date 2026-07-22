@@ -142,8 +142,13 @@ export type AIAnalysis = {
   name: string;
   bindingNames: string[];
   applicationNames: string[];
+  neuronUsage?: number;
+  estimatedCostUsd?: number;
+  freeAllocationNeuronsPerDay?: number;
+  paidRateUsdPerThousandNeurons?: number;
+  utilizationSource?: "dashboard" | "api" | "unavailable";
   gatewayCount?: number;
-  gateways: AIGatewayAnalysis[];
+  gateways?: AIGatewayAnalysis[];
   recommendations: ProductRecommendation[];
   visibility: "complete" | "partial" | "failed";
   notes: string[];

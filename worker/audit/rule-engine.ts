@@ -308,24 +308,25 @@ function workerCompatibilityEvidence(facts: AuditFacts, workerName: string) {
   return { compatibilityDate: worker?.compatibilityDate, latestCompatibilityDate: latestCompatibilityDate() };
 }
 
-function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
+function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; utilizationSource?: string; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
   if ("sampledKeys" in product) return "kv";
-  if ("gatewayCount" in product || "loggingEnabled" in product) return "ai";
+  if ("utilizationSource" in product || "loggingEnabled" in product) return "ai";
   if ("vectorLimit" in product) return "vectorize";
   if ("storageLimitBytes" in product) return "durable_objects";
   return "deployment";
 }
 
-function productFindingCategory(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
-  if ("gatewayCount" in product || "loggingEnabled" in product) return "cost";
+function productFindingCategory(product: { vectorLimit?: number; storageLimitBytes?: number; utilizationSource?: string; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
+  if ("utilizationSource" in product || "loggingEnabled" in product) return "cost";
   if ("vectorLimit" in product) return "limits";
   if ("sampledKeys" in product) return "maintainability";
   return "reliability";
 }
 
-function productDocsUrl(product: { vectorLimit?: number; storageLimitBytes?: number; gatewayCount?: number; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
+function productDocsUrl(product: { vectorLimit?: number; storageLimitBytes?: number; utilizationSource?: string; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
   if ("sampledKeys" in product) return "https://developers.cloudflare.com/kv/";
-  if ("gatewayCount" in product || "loggingEnabled" in product) return "https://developers.cloudflare.com/ai-gateway/";
+  if ("utilizationSource" in product) return "https://developers.cloudflare.com/workers-ai/platform/pricing/";
+  if ("loggingEnabled" in product) return "https://developers.cloudflare.com/ai-gateway/";
   if ("vectorLimit" in product) return "https://developers.cloudflare.com/vectorize/";
   if ("storageLimitBytes" in product) return "https://developers.cloudflare.com/durable-objects/";
   return undefined;

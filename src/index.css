@@ -396,6 +396,15 @@ select:focus {
   color: var(--text);
   font-weight: 500;
 }
+.breadcrumbs a {
+  color: #313131;
+  text-decoration: none;
+}
+.breadcrumbs a:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .top-actions {
   display: flex;
   align-items: center;
@@ -1049,6 +1058,26 @@ button:hover {
 .audit-table th:nth-child(6),
 .audit-table td:nth-child(6) {
   width: 14%;
+}
+.table-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.table-sort-button span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.table-sort-button:hover {
+  color: var(--text);
 }
 .resource-table th:nth-child(1),
 .resource-table td:nth-child(1) {
