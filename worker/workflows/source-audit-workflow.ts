@@ -25,7 +25,13 @@ export class SourceAuditWorkflow extends WorkflowEntrypoint<AppEnv, SourceAuditW
         if (await isSourceUploadCancelled(this.env, input.uploadId)) return JSON.stringify([]);
         await updateSourceUploadStatus(this.env, input.uploadId, "running", 25, "Reviewing source architecture with AI");
         const accessToken = await getAccessToken(this.env, input.connectionId);
-        return JSON.stringify(await reviewSource(files, { accountId: input.accountId, accessToken, model: input.model }));
+        return JSON.stringify(await reviewSource(files, {
+          accountId: input.accountId,
+          accessToken,
+          model: input.model,
+          isCancelled: () => isSourceUploadCancelled(this.env, input.uploadId),
+          onProgress: (message, progress) => updateSourceUploadStatus(this.env, input.uploadId, "running", progress, message),
+        }));
       });
       const findings = JSON.parse(findingsJson) as Array<{ severity: string; category: string; filePath?: string; title: string; description: string; evidence: Record<string, unknown>; recommendation: string }>;
       await step.do("write_findings", async () => {
