@@ -164,7 +164,6 @@ export type AIGatewayAnalysis = {
   cachingEnabled?: boolean;
   rateLimitingEnabled?: boolean;
   spendLimitsEnabled?: boolean;
-  unifiedBillingEnabled?: boolean;
   metadata: Record<string, unknown>;
   recommendations: ProductRecommendation[];
   visibility: "complete" | "partial" | "failed";
@@ -267,6 +266,21 @@ export type SourceUploadListItem = SourceUpload & {
   findingsCount: number;
 };
 
+export type WorkerSourceSnapshot = {
+  id: string;
+  accountId: string;
+  applicationId: string;
+  workerName: string;
+  fileName: string;
+  filesCount: number;
+  scriptSizeBytes?: number;
+  contentType?: string;
+  createdAt: string;
+  updatedAt: string;
+  applicationName?: string;
+  primaryWorkerName?: string;
+};
+
 export type AuditRun = {
   id: string;
   accountId?: string;
@@ -284,6 +298,8 @@ export type AuditRun = {
     byCategory?: Record<string, number>;
     zonesScanned?: number;
     workersScanned?: number;
+    workerSourceSnapshotsStored?: number;
+    workerSourceSnapshots?: Array<{ workerName: string; status: "stored" | "failed"; filesCount?: number; error?: string }>;
     applications?: Application[];
     applicationsScanned?: number;
     d1Databases?: D1DatabaseAnalysis[];
@@ -295,7 +311,6 @@ export type AuditRun = {
     usageGraphs?: UsageGraph[];
     limitCards?: LimitCard[];
     errorAnalytics?: ErrorAnalytics;
-    billing?: BillingInfo;
     bestPractices?: BestPracticeCheck[];
     topActions?: TopAction[];
   };
@@ -343,20 +358,6 @@ export type TopAction = {
   category: string;
   resourceName: string;
   recommendation: string;
-};
-
-export type BillingInfo = {
-  source: "api" | "unavailable";
-  subscriptions: Array<{
-    id: string;
-    product: string;
-    frequency?: string;
-    currency?: string;
-    amount?: number;
-    status?: string;
-  }>;
-  totals: Array<{ label: string; amount: number; currency: string }>;
-  notes: string[];
 };
 
 export type BestPracticeCheck = {

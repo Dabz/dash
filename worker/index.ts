@@ -37,7 +37,7 @@ export default {
       if (parts[2] === "audits") return handleAudits(request, env, session, accountId, parts.slice(3));
       if (parts[2] === "findings") return handleAudits(request, env, session, accountId, ["findings"]);
       if (parts[2] === "products") return handleProducts(request, env, session, accountId, parts.slice(3));
-      if (parts[2] === "source") return handleSourceRoutes(request, env, session, accountId);
+      if (parts[2] === "source") return handleSourceRoutes(request, env, session, accountId, parts.slice(3));
       return handleAccounts(request, env, session, parts.slice(1));
     }
 

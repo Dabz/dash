@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useParams } from "react-router";
 import { ApplicationSideNav } from "../../components/ApplicationComponents";
@@ -17,6 +17,7 @@ import type {
   SourceAuditFinding,
   SourceFile,
   SourceUpload,
+  WorkerSourceSnapshot,
 } from "../../types";
 
 const SOURCE_AUDIT_MODELS = ["@cf/moonshotai/kimi-k2.7-code", "@cf/moonshotai/kimi-k2.6", "@cf/zai-org/glm-5.2"];
@@ -63,30 +64,33 @@ function SourceAuditForAccount({
 }) {
   const [application, setApplication] = useState<Application>();
   const [upload, setUpload] = useState<SourceUpload | null>(null);
+  const [discoveredSource, setDiscoveredSource] = useState<WorkerSourceSnapshot | null>(null);
   const [files, setFiles] = useState<SourceFile[]>([]);
   const [findings, setFindings] = useState<SourceAuditFinding[]>([]);
   const [csrfToken, setCsrfToken] = useState<string>();
   const [pending, setPending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [pendingFormData, setPendingFormData] = useState<FormData | null>(null);
-  const loadSource = () =>
+  const [error, setError] = useState("");
+  const loadSource = useCallback(() =>
     getApplicationSource(accountId, applicationId).then((data) => {
       setUpload(data.upload);
+      setDiscoveredSource(data.discoveredSource);
       setFiles(data.files);
       setFindings(data.findings);
-    });
+    }), [accountId, applicationId]);
   useEffect(() => {
     getApplication(accountId, applicationId).then((data) =>
       setApplication(data.application),
     );
     getSession().then((session) => setCsrfToken(session.csrfToken));
     loadSource();
-  }, [accountId, applicationId]);
+  }, [accountId, applicationId, loadSource]);
   useEffect(() => {
     if (upload?.status !== "queued" && upload?.status !== "running") return;
     const id = window.setInterval(loadSource, 2500);
     return () => window.clearInterval(id);
-  }, [upload?.status, accountId, applicationId]);
+  }, [upload?.status, accountId, applicationId, loadSource]);
   if (!application) return <StatusCard title="Loading source audit" />;
   const isRunning = upload?.status === "queued" || upload?.status === "running";
   return (
@@ -119,13 +123,16 @@ function SourceAuditForAccount({
           pending={pending}
           defaultModel={upload?.sourceAiModel ?? "@cf/zai-org/glm-5.2"}
           defaultGitUrl={upload?.gitUrl ?? ""}
+          discoveredSource={discoveredSource}
           onSubmit={(formData) => {
             if (!csrfToken) return;
+            setError("");
             setPendingFormData(formData);
           }}
         />
+        {error ? <div className="card form-error-panel"><p className="form-error">{error}</p><a className="secondary" href="/api/oauth/start">Log in again</a></div> : null}
         {isRunning ? <LoadingButton className="danger" loading={stopping} disabled={!csrfToken} onClick={() => { if (!csrfToken) return; setStopping(true); return cancelApplicationSourceAudit(accountId, applicationId, csrfToken).then(loadSource).finally(() => setStopping(false)); }}>Stop source audit</LoadingButton> : null}
-        {pendingFormData ? <SourceAuditCostModal model={String(pendingFormData.get("model") ?? "@cf/zai-org/glm-5.2")} onClose={() => setPendingFormData(null)} onAccept={() => { if (!csrfToken || !pendingFormData) return; const formData = pendingFormData; setPendingFormData(null); setPending(true); uploadApplicationSource(accountId, applicationId, formData, csrfToken).then(loadSource).finally(() => setPending(false)); }} /> : null}
+        {pendingFormData ? <SourceAuditCostModal model={String(pendingFormData.get("model") ?? "@cf/zai-org/glm-5.2")} onClose={() => setPendingFormData(null)} onAccept={() => { if (!csrfToken || !pendingFormData) return; const formData = pendingFormData; setPendingFormData(null); setPending(true); setError(""); uploadApplicationSource(accountId, applicationId, formData, csrfToken).then(loadSource).catch((error) => setError(error instanceof Error && error.message === "token_expired" ? "Your Cloudflare token expired. Please log in again." : "Source audit could not be started.")).finally(() => setPending(false)); }} /> : null}
       </div>
     </section>
   );
@@ -134,50 +141,63 @@ function SourceAuditForAccount({
 function SourceUploadForm({
   defaultModel,
   defaultGitUrl,
+  discoveredSource,
   disabled,
   pending,
   onSubmit,
 }: {
   defaultModel: string;
   defaultGitUrl: string;
+  discoveredSource: WorkerSourceSnapshot | null;
   disabled: boolean;
   pending: boolean;
   onSubmit: (formData: FormData) => void;
 }) {
+  const defaultSourceMode = discoveredSource ? "discovered" : defaultGitUrl ? "git" : "upload";
+  const [selectedSourceMode, setSelectedSourceMode] = useState<string>();
+  const sourceMode = selectedSourceMode === "discovered" && !discoveredSource ? defaultSourceMode : selectedSourceMode ?? defaultSourceMode;
   return (
     <form
       className="card source-upload"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(new FormData(event.currentTarget));
+        const formData = new FormData(event.currentTarget);
+        formData.set("sourceMode", sourceMode);
+        onSubmit(formData);
       }}
     >
       <h2>Upload source</h2>
       <p>
-        Upload individual source files, a zip archive, or enter a public Git
-        URL. Generated folders such as node_modules, dist, build, and .git are
-        ignored.
+        Use source code discovered from Cloudflare Workers by default, or override it with a Git URL or uploaded files.
       </p>
+      <p className="form-help">Large files are split into parse-aware review chunks before AI analysis.</p>
+      <div className="source-mode-options" role="radiogroup" aria-label="Source audit input">
+        <label className={discoveredSource ? "selected" : "disabled"}><input type="radio" name="sourceModeChoice" value="discovered" checked={sourceMode === "discovered"} disabled={!discoveredSource} onChange={() => setSelectedSourceMode("discovered")} /><span><strong>Use discovered Worker source</strong><small>{discoveredSource ? `${discoveredSource.filesCount} files downloaded from ${discoveredSource.workerName}` : "Run an account audit to download Worker source."}</small></span></label>
+        <label className={sourceMode === "git" ? "selected" : ""}><input type="radio" name="sourceModeChoice" value="git" checked={sourceMode === "git"} onChange={() => setSelectedSourceMode("git")} /><span><strong>Override with Git URL</strong><small>Fetch a public repository archive for this audit.</small></span></label>
+        <label className={sourceMode === "upload" ? "selected" : ""}><input type="radio" name="sourceModeChoice" value="upload" checked={sourceMode === "upload"} onChange={() => setSelectedSourceMode("upload")} /><span><strong>Override with uploaded files</strong><small>Upload a zip or selected source files.</small></span></label>
+      </div>
       <label>
         <span>Analysis model</span>
         <select name="model" defaultValue={defaultModel}>{SOURCE_AUDIT_MODELS.map((model) => <option value={model} key={model}>{model}</option>)}</select>
       </label>
-      <label>
+      <label className={sourceMode === "git" ? "" : "muted-field"}>
         <span>Git URL</span>
         <input
           name="gitUrl"
           type="url"
           defaultValue={defaultGitUrl}
           placeholder="https://github.com/example/repository"
+          disabled={sourceMode !== "git"}
         />
       </label>
-      <label>
+      <label className={sourceMode === "upload" ? "" : "muted-field"}>
         <span>Source files or zip</span>
         <input
           name="source"
           type="file"
           multiple
           accept=".zip,.ts,.tsx,.js,.jsx,.json,.jsonc,.toml,.md,.yml,.yaml,.css,.html,.txt"
+          disabled={sourceMode !== "upload"}
         />
       </label>
       <LoadingButton className="primary" type="submit" loading={pending} disabled={disabled}>Audit application source code</LoadingButton>
@@ -256,9 +276,35 @@ function SourceAuditSummary({
 }
 
 function SourceAuditProgress({ upload }: { upload: SourceUpload }) {
-  const progress = Math.max(2, Math.min(100, Number(upload.progressPercent ?? 0)));
-  return <section className="card running-audit-card"><span>Source audit {upload.status}</span><h1>{upload.status === "queued" ? "Queued" : upload.status === "failed" ? "Failed" : "Running"}</h1><p>{upload.currentStep ?? "Preparing source audit"}</p><div className="progress-meta"><strong>{Math.round(progress)}%</strong><small>{upload.currentStep ?? upload.status}</small></div><div className="progress audit-progress"><div style={{ width: `${progress}%` }} /></div></section>;
+  const normalizedProgress = Number.isFinite(Number(upload.progressPercent)) ? Number(upload.progressPercent) : 0;
+  const progress = Math.max(2, Math.min(100, normalizedProgress));
+  const title = upload.status === "queued" ? "Queued for source review" : upload.status === "failed" ? "Source audit failed" : upload.status === "cancelled" ? "Source audit stopped" : "Reviewing source code";
+  const description = upload.status === "failed" ? "The source review stopped before findings could be completed. Check the latest step below, then retry the audit when ready." : upload.status === "cancelled" ? "This source audit was stopped before completion. Start a new review when you want updated code recommendations." : "DashDoctor is loading source files, reviewing Cloudflare architecture patterns, and preparing application-specific recommendations.";
+  return (
+    <section className="running-audit-card audit-run-progress-card source-audit-progress-card">
+      <div className="audit-run-progress-copy">
+        <p className="eyebrow">Source audit {upload.status}</p>
+        <h1>{title}</h1>
+        <p>{description}</p>
+        <div className="audit-current-step"><span>Current step</span><strong>{upload.currentStep ?? "Preparing source audit"}</strong></div>
+        <div className="progress audit-progress"><div style={{ width: `${progress}%` }} /></div>
+      </div>
+      <div className="audit-run-progress-panel" aria-label="Source audit progress">
+        <div className="audit-progress-orbit" style={{ background: `conic-gradient(#0284c7 0% ${progress}%, #dbeafe ${progress}% 100%)` }}><strong>{Math.round(progress)}%</strong><span>{upload.status}</span></div>
+        <div className="audit-progress-steps">
+          {sourceAuditProgressStages.map((stage) => <div className={progress >= stage.threshold ? "complete" : "pending"} key={stage.label}><span>{stage.index}</span><strong>{stage.label}</strong></div>)}
+        </div>
+      </div>
+    </section>
+  );
 }
+
+const sourceAuditProgressStages = [
+  { index: "01", label: "Ingest", threshold: 5 },
+  { index: "02", label: "Load files", threshold: 25 },
+  { index: "03", label: "Review", threshold: 55 },
+  { index: "04", label: "Findings", threshold: 85 },
+];
 
 function SourceFindings({ findings }: { findings: SourceAuditFinding[] }) {
   const [query, setQuery] = useState("");

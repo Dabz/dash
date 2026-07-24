@@ -2,6 +2,7 @@ import { getAgentByName } from "agents";
 import type { AppEnv, Session } from "../types";
 import { getConnectionForAccount } from "../auth/oauth";
 import { assertCsrf } from "../auth/sessions";
+import { requireFreshCloudflareToken } from "../auth/token-expiry";
 import { deleteAuditRun, getAccountSourceAuditFindings, getAuditRun, getFindings, listAuditRuns } from "../audit/repository";
 import { json, methodNotAllowed, notFound, readJson } from "../lib/json";
 import { auditSessionAgentName } from "../agents/names";
@@ -16,6 +17,8 @@ export async function handleAudits(request: Request, env: AppEnv, session: Sessi
 
   if (request.method === "POST" && pathParts.length === 0) {
     assertCsrf(request, session);
+    const expiredTokenResponse = await requireFreshCloudflareToken(request, env, session, connection);
+    if (expiredTokenResponse) return expiredTokenResponse;
     const body = await readJson<{ requestedModules?: string[] }>(request);
     const agent = await getAgentByName(env.AUDIT_SESSION_AGENT, auditSessionAgentName(session.userId, accountId));
     const result = await agent.startAudit({ userId: session.userId, accountId, requestedModules: body.requestedModules });

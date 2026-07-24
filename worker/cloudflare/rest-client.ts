@@ -37,6 +37,14 @@ export class CloudflareApiClient {
     return this.request<T>(url.toString());
   }
 
+  async getRaw(path: string, params: Record<string, string | number | boolean | undefined> = {}) {
+    const url = new URL(`${this.baseUrl}${path}`);
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    return this.rawRequest(url.toString());
+  }
+
   async post<T>(path: string, body: unknown, params: Record<string, string | number | boolean | undefined> = {}) {
     const url = new URL(`${this.baseUrl}${path}`);
     for (const [key, value] of Object.entries(params)) {
@@ -77,6 +85,27 @@ export class CloudflareApiClient {
           continue;
         }
         throw new CloudflareApiError(data.errors?.[0]?.message ?? "Cloudflare API request failed", response.status, data.errors ?? []);
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2) await sleep(250 * (attempt + 1));
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("Cloudflare API request failed");
+  }
+
+  private async rawRequest(url: string, init: RequestInit = {}): Promise<Response> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const headers = new Headers(init.headers);
+        headers.set("authorization", `Bearer ${this.token}`);
+        const response = await fetch(url, { ...init, headers });
+        if (response.ok) return response;
+        if ((response.status === 429 || response.status >= 500) && attempt < 2) {
+          await sleep(250 * (attempt + 1));
+          continue;
+        }
+        throw new CloudflareApiError(`Cloudflare API request failed: ${response.status}`, response.status);
       } catch (error) {
         lastError = error;
         if (attempt < 2) await sleep(250 * (attempt + 1));

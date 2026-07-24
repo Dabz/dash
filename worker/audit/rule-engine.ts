@@ -86,23 +86,6 @@ export async function evaluateRules(auditRunId: string, facts: AuditFacts) {
     }));
   }
 
-  if (facts.billing?.source === "api" && facts.billing.subscriptions.length > 0 && facts.usage.length === 0) {
-    findings.push(await makeFinding({
-      auditRunId,
-      moduleKey: "billing",
-      category: "cost",
-      severity: "info",
-      confidence: "low",
-      resourceType: "account",
-      resourceId: facts.account?.id ?? "account",
-      resourceName: accountName,
-      title: "Billing subscriptions detected without matching usage signals",
-      description: "The billing API returned subscriptions, but DashDoctor could not collect enough usage data to compare utilization against spend.",
-      evidence: { subscriptions: facts.billing.subscriptions.map((item) => ({ product: item.product, status: item.status, amount: item.amount, currency: item.currency })) },
-      recommendation: "Review subscription utilization in the Cloudflare dashboard and ensure analytics scopes are available for future audits.",
-    }));
-  }
-
   for (const database of facts.d1Databases) {
     for (const recommendation of database.recommendations) {
       findings.push(await makeFinding({
@@ -310,7 +293,8 @@ function workerCompatibilityEvidence(facts: AuditFacts, workerName: string) {
 
 function productModuleKey(product: { vectorLimit?: number; storageLimitBytes?: number; utilizationSource?: string; sampledKeys?: unknown[]; loggingEnabled?: boolean }) {
   if ("sampledKeys" in product) return "kv";
-  if ("utilizationSource" in product || "loggingEnabled" in product) return "ai";
+  if ("loggingEnabled" in product) return "ai_gateway";
+  if ("utilizationSource" in product) return "ai";
   if ("vectorLimit" in product) return "vectorize";
   if ("storageLimitBytes" in product) return "durable_objects";
   return "deployment";

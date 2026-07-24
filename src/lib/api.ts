@@ -1,4 +1,4 @@
-import type { AccountConnection, AIGatewayProductInstance, Application, AuditRun, Finding, ProductInstance, SessionResponse, SourceAuditFinding, SourceFile, SourceUpload, SourceUploadListItem } from "../types";
+import type { AccountConnection, AIGatewayProductInstance, Application, AuditRun, Finding, ProductInstance, SessionResponse, SourceAuditFinding, SourceFile, SourceUpload, SourceUploadListItem, WorkerSourceSnapshot } from "../types";
 
 export async function api<T>(path: string, init: RequestInit = {}) {
   const response = await fetch(path, {
@@ -8,7 +8,10 @@ export async function api<T>(path: string, init: RequestInit = {}) {
       ...(init.headers ?? {}),
     },
   });
-  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(data.error ?? data.message ?? `Request failed: ${response.status}`);
+  }
   return (await response.json()) as T;
 }
 
@@ -32,21 +35,49 @@ export function listApplications(accountId: string) {
   return api<{ applications: Application[] }>(`/api/accounts/${accountId}/applications`);
 }
 
+export function createApplicationWithSource(accountId: string, body: FormData, csrfToken: string) {
+  return fetch(`/api/accounts/${accountId}/applications`, { method: "POST", headers: { "x-csrf-token": csrfToken }, body }).then(async (response) => {
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({})) as { error?: string };
+      throw new Error(data.error ?? `Request failed: ${response.status}`);
+    }
+    return await response.json() as { application: Application; upload: { id: string; status: string }; filesCount: number };
+  });
+}
+
 export function getApplication(accountId: string, applicationId: string) {
   return api<{ application: Application; audits: AuditRun[]; findings: Finding[] }>(`/api/accounts/${accountId}/applications/${applicationId}`);
 }
 
+export function deleteApplication(accountId: string, applicationId: string, csrfToken: string) {
+  return api<{ ok: boolean }>(`/api/accounts/${accountId}/applications/${applicationId}`, {
+    method: "DELETE",
+    headers: { "x-csrf-token": csrfToken },
+  });
+}
+
 export function getApplicationSource(accountId: string, applicationId: string) {
-  return api<{ upload: SourceUpload | null; files: SourceFile[]; findings: SourceAuditFinding[] }>(`/api/accounts/${accountId}/applications/${applicationId}/source`);
+  return api<{ upload: SourceUpload | null; files: SourceFile[]; findings: SourceAuditFinding[]; discoveredSource: WorkerSourceSnapshot | null }>(`/api/accounts/${accountId}/applications/${applicationId}/source`);
 }
 
 export function listSourceUploads(accountId: string) {
-  return api<{ uploads: SourceUploadListItem[] }>(`/api/accounts/${accountId}/source`);
+  return api<{ uploads: SourceUploadListItem[]; discoveredSources: WorkerSourceSnapshot[] }>(`/api/accounts/${accountId}/source`);
+}
+
+export function auditDiscoveredSources(accountId: string, csrfToken: string, model = "@cf/zai-org/glm-5.2") {
+  return api<{ started: Array<{ applicationId: string; uploadId: string }>; skipped: Array<{ applicationId: string; reason: string }> }>(`/api/accounts/${accountId}/source/audit-discovered`, {
+    method: "POST",
+    headers: { "x-csrf-token": csrfToken },
+    body: JSON.stringify({ model }),
+  });
 }
 
 export function uploadApplicationSource(accountId: string, applicationId: string, body: FormData, csrfToken: string) {
   return fetch(`/api/accounts/${accountId}/applications/${applicationId}/source`, { method: "POST", headers: { "x-csrf-token": csrfToken }, body }).then(async (response) => {
-    if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({})) as { error?: string; message?: string };
+      throw new Error(data.error ?? data.message ?? `Request failed: ${response.status}`);
+    }
     return await response.json() as { upload: { id: string; status: string }; filesCount: number };
   });
 }
@@ -84,6 +115,13 @@ export function listFindings(accountId: string) {
 
 export function disconnectAccount(accountId: string, csrfToken: string) {
   return api<{ ok: boolean }>(`/api/accounts/${accountId}/connection`, {
+    method: "DELETE",
+    headers: { "x-csrf-token": csrfToken },
+  });
+}
+
+export function deleteAccount(accountId: string, csrfToken: string) {
+  return api<{ ok: boolean }>(`/api/accounts/${accountId}`, {
     method: "DELETE",
     headers: { "x-csrf-token": csrfToken },
   });

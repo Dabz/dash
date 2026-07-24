@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ApplicationsPreview } from "../applications/Applications";
 import { AuditRow } from "../../components/AuditRow";
+import { BulkSourceAuditAction } from "../../components/BulkSourceAuditAction";
 import { FirstAuditPrompt } from "../../components/LoadingStates";
 import { Metrics, UsageGraphs } from "../../components/ReportComponents";
 import { getAccount, listAudits } from "../../lib/api";
@@ -27,7 +28,7 @@ export function AccountOverviewForAccount({ accountId, primary = false }: { acco
     <section>
       <div className="section-heading split">
         <div><h1>{account?.accountName ?? "Account"}</h1><p>Review consumption, security, cost, deployment, and product limit signals.</p></div>
-        <div className="actions compact"><Link className="secondary" to={primary ? "/limits" : `/accounts/${accountId}/limits`}>Limits</Link><Link className="primary" to={primary ? "/audits/new" : `/accounts/${accountId}/audits/new`}>Start audit</Link></div>
+        <div className="actions compact"><BulkSourceAuditAction accountId={accountId} /><Link className="secondary" to={primary ? "/settings" : `/accounts/${accountId}/settings`}>Settings</Link><Link className="secondary" to={primary ? "/limits" : `/accounts/${accountId}/limits`}>Limits</Link><Link className="primary" to={primary ? "/audits/new" : `/accounts/${accountId}/audits/new`}>Start audit</Link></div>
       </div>
       <Metrics audit={latest} />
       <ApplicationsPreview accountId={accountId} primary={primary} />

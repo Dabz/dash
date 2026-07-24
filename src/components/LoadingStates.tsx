@@ -20,12 +20,19 @@ export function EmptyState({ title, cta, href }: { title: string; cta: string; h
 }
 
 export function FirstAuditPrompt({ accountName, href, compact = false }: { accountName?: string; href: string; compact?: boolean }) {
+  const Heading = compact ? "h2" : "h1";
   return (
-    <section className={`card first-audit ${compact ? "compact" : ""}`}>
-      <span>First climb</span>
-      <h1>No audit yet</h1>
-      <p>{accountName ? `${accountName} does not have an audit report yet.` : "This account does not have an audit report yet."} Start one to unlock the overview, limits, usage graphs, recommendations, and historical reports.</p>
-      <div className="actions"><Link className="primary" to={href}>Start first audit</Link></div>
+    <section className={`first-audit ${compact ? "compact" : "card"}`}>
+      <div className="first-audit-copy">
+        <p className="eyebrow">First audit</p>
+        <Heading>No audit yet</Heading>
+        <p>{accountName ? `${accountName} does not have an audit report yet.` : "This account does not have an audit report yet."} Start one to unlock the overview, limits, usage graphs, recommendations, and historical reports.</p>
+        <div className="first-audit-actions"><Link className="primary" to={href}>Start first audit</Link><span>Creates a live report as modules complete.</span></div>
+      </div>
+      <div className="first-audit-preview" aria-hidden="true">
+        <div className="first-audit-orbit"><strong>0</strong><span>reports</span></div>
+        <div className="first-audit-pills"><span>Applications</span><span>Limits</span><span>Security</span><span>Recommendations</span></div>
+      </div>
     </section>
   );
 }

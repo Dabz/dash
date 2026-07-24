@@ -157,6 +157,8 @@ Evidence rules:
 - Use get_cloudflare_best_practices before making Cloudflare best-practice recommendations.
 - Each finding must include filePath when one file is the primary evidence. Repository-level findings must explain the searched evidence.
 - Do not invent files, Cloudflare products, routes, or bindings that are not present in the manifest or inspected content.
+- Files named with .chunk-001-of-003 are DashDoctor review chunks from a larger original file. Treat chunk header comments as provenance, not application code.
+- For chunked files, use neighboring chunks or search_source_files when context is incomplete. Do not make a finding from a partial chunk unless the evidence is complete in that chunk.
 
 Final JSON shape:
 {"findings":[{"severity":"critical|high|medium|low|info","category":"cost|architecture|security|observability|deployment|maintainability|reliability|performance","filePath":"optional file path","title":"short title","description":"specific evidence-backed description","evidence":{"files":["path"],"bestPracticeIds":["id"]},"recommendation":"concrete remediation"}]}`;

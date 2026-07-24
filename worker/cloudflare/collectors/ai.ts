@@ -20,17 +20,21 @@ export async function collectAIGatewayAnalyses(client: CloudflareApiClient, acco
   return gateways.map((gateway) => {
     const id = stringMetadata(gateway, ["id", "slug", "name"]) ?? "unknown-ai-gateway";
     const name = stringMetadata(gateway, ["name", "slug", "id"]) ?? id;
+    const cacheTtl = numberMetadata(gateway, ["cache_ttl"]);
+    const cachingEnabled = (cacheTtl ?? 0) > 0;
     const analysis: AIGatewayAnalysis = {
       id,
       name,
       slug: stringMetadata(gateway, ["slug"]),
+      cacheTtl,
+      cacheEnabled: cachingEnabled,
+      cachingEnabled,
       createdAt: stringMetadata(gateway, ["created_at", "created_on"]),
       updatedAt: stringMetadata(gateway, ["updated_at", "modified_at", "modified_on"]),
-      loggingEnabled: booleanMetadata(gateway, ["logging", "logpush", "logs", "logging_enabled", "logpush_enabled"]),
-      cachingEnabled: booleanMetadata(gateway, ["caching", "cache", "cache_enabled", "caching_enabled"]),
+      loggingEnabled: booleanMetadata(gateway, ["collect_logs", "logging", "logs", "logging_enabled"]),
+      hasLogPush: booleanMetadata(gateway, ["logpush", "logpush_enabled"]),
       rateLimitingEnabled: booleanMetadata(gateway, ["rate_limiting", "rateLimits", "rate_limits", "rate_limiting_enabled"]),
       spendLimitsEnabled: booleanMetadata(gateway, ["spend_limits", "spendLimits", "budgets", "budget", "spend_limits_enabled"]),
-      unifiedBillingEnabled: booleanMetadata(gateway, ["unified_billing", "unifiedBilling", "unified_billing_enabled"]),
       metadata: gateway,
       recommendations: [],
       visibility: "complete",
@@ -75,6 +79,13 @@ function buildAIGatewayRecommendations(gateway: AIGatewayAnalysis): ProductRecom
   if (gateway.spendLimitsEnabled !== true) recommendations.push({ id: `${gateway.id}.spend_limits`, severity: "medium", title: "Configure AI Gateway spend limits", description: "Spend limits cap estimated AI costs and can stop requests when configured budgets are exceeded.", evidence: { spendLimitsEnabled: gateway.spendLimitsEnabled ?? false }, recommendation: "Add cost-based spend limits scoped to gateway, model, provider, or application metadata." });
   return recommendations;
 }
+
+function numberMetadata(metadata: Record<string, unknown>, keys: string[]) {
+  const value = stringMetadata(metadata, keys);
+  if (!value) return undefined
+  return Number(value);
+}
+
 
 function stringMetadata(metadata: Record<string, unknown>, keys: string[]) {
   for (const key of keys) if (typeof metadata[key] === "string" && metadata[key]) return metadata[key] as string;

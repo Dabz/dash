@@ -1,4 +1,4 @@
-import type { ApplicationResourceFact, AuditFacts, BestPracticeCheck, BillingInfo, DiscoveredApplication, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, WorkerFact, WorkerReferenceFact, ZoneFact } from "../../types";
+import type { ApplicationResourceFact, AuditFacts, BestPracticeCheck, DiscoveredApplication, ErrorAnalytics, LimitCard, UsageGraph, VisibilityFact, WorkerFact, WorkerReferenceFact, ZoneFact } from "../../types";
 import { planLimit } from "../../audit/limits-catalog";
 import { CloudflareGraphqlClient } from "../graphql-client";
 import { CloudflareApiClient } from "../rest-client";
@@ -60,17 +60,6 @@ type WorkerBetaApi = {
   tags?: string[];
   tail_consumers?: Array<{ name: string }>;
 };
-type SubscriptionApi = {
-  id?: string;
-  product?: { name?: string } | string;
-  product_name?: string;
-  frequency?: string;
-  currency?: string;
-  price?: number;
-  amount?: number;
-  status?: string;
-};
-
 export async function collectAccountFacts(token: string, accountId: string): Promise<AuditFacts> {
   const client = new CloudflareApiClient(token);
   const visibility: VisibilityFact[] = [];
@@ -204,14 +193,6 @@ export async function collectAccountFacts(token: string, accountId: string): Pro
     ]));
   } catch (error) {
     facts.errorAnalytics?.notes.push(messageFor(error, "Account audit logs could not be checked for error entries."));
-  }
-
-  try {
-    facts.billing = await collectBillingInfo(client, accountId);
-    visibility.push({ module: "billing", status: "complete", message: "Billing subscription information was collected." });
-  } catch (error) {
-    facts.billing = { source: "unavailable", subscriptions: [], totals: [], notes: [messageFor(error, "Billing subscription information could not be collected.")] };
-    visibility.push({ module: "billing", status: "partial", message: facts.billing.notes[0] });
   }
 
   facts.usageGraphs.push(...buildInventoryGraphs(facts));
@@ -492,32 +473,6 @@ function mergeApplicationResources(a: ApplicationResourceFact, b: ApplicationRes
     relationshipConfidence: a.relationshipConfidence === "confirmed" || b.relationshipConfidence === "confirmed" ? "confirmed" : a.relationshipConfidence,
     discoveredBy: [a.discoveredBy, b.discoveredBy].filter((value, index, all) => all.indexOf(value) === index).join(","),
     metadata: { ...b.metadata, ...a.metadata, namespace_id: namespaceId, class_name: className, namespace_name: namespaceName },
-  };
-}
-
-async function collectBillingInfo(client: CloudflareApiClient, accountId: string): Promise<BillingInfo> {
-  const subscriptions = await client.list<SubscriptionApi>(`/accounts/${accountId}/subscriptions`);
-  const normalized = subscriptions.map((subscription) => {
-    const product = typeof subscription.product === "string" ? subscription.product : subscription.product?.name;
-    return {
-      id: subscription.id ?? `${product ?? subscription.product_name ?? "subscription"}-${subscription.frequency ?? "unknown"}`,
-      product: product ?? subscription.product_name ?? "Unknown product",
-      frequency: subscription.frequency,
-      currency: subscription.currency,
-      amount: subscription.amount ?? subscription.price,
-      status: subscription.status,
-    };
-  });
-  const totalsByCurrency = new Map<string, number>();
-  for (const item of normalized) {
-    if (typeof item.amount !== "number" || !item.currency) continue;
-    totalsByCurrency.set(item.currency, (totalsByCurrency.get(item.currency) ?? 0) + item.amount);
-  }
-  return {
-    source: "api",
-    subscriptions: normalized,
-    totals: Array.from(totalsByCurrency.entries()).map(([currency, amount]) => ({ label: "Subscription total", amount, currency })),
-    notes: normalized.length ? [] : ["No billing subscriptions were returned by the Cloudflare API for this account."],
   };
 }
 

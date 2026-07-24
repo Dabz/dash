@@ -7,9 +7,9 @@ import { LimitsPage, PrimaryLimitsPage } from "./pages/Limits";
 import { PrimaryProductListPage, ProductListPage } from "./pages/products/ProductList";
 import { FindingsPage, PrimaryRecommendationsPage } from "./pages/Recommendations";
 import { RecentsPage } from "./pages/Recents";
-import { Settings } from "./pages/Settings";
 import { PrimarySourceUploadsPage, SourceUploadsPage } from "./pages/SourceUploads";
 import { AccountOverview } from "./pages/account/AccountOverview";
+import { AccountSettingsPage, PrimaryAccountSettingsPage } from "./pages/account/AccountSettings";
 import { AccountApplicationDetailPage, ApplicationDetailPage } from "./pages/applications/ApplicationDetail";
 import { ApplicationsPage, PrimaryApplicationsPage } from "./pages/applications/Applications";
 import { AccountD1DetailPage, D1DetailPage } from "./pages/applications/D1Detail";
@@ -66,7 +66,8 @@ const router = createBrowserRouter([
       { path: "accounts/:accountId/audits/new", element: <NewAudit /> },
       { path: "accounts/:accountId/audits/:runId", element: <AuditDetail /> },
       { path: "accounts/:accountId/findings", element: <FindingsPage /> },
-      { path: "settings", element: <Settings /> },
+      { path: "accounts/:accountId/settings", element: <AccountSettingsPage /> },
+      { path: "settings", element: <PrimaryAccountSettingsPage /> },
     ],
   },
 ]);

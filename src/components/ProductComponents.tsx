@@ -34,7 +34,7 @@ export function AIBindingDetails({ analysis }: { analysis: AIAnalysis }) {
   return (
     <div className="card">
       <h2>Workers AI utilization</h2>
-      <p>Workers AI billing is based on Neurons. This view intentionally excludes AI Gateway controls and recommendations.</p>
+      <p>Workers AI usage is measured in Neurons. This view intentionally excludes AI Gateway controls and recommendations.</p>
       <div className="data-table-wrap">
         <table className="data-table">
           <thead><tr><th>Binding</th><th>Neurons</th><th>Free allocation</th><th>Estimated cost</th><th>Source</th></tr></thead>

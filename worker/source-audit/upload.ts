@@ -2,7 +2,7 @@ import AdmZip from "adm-zip";
 import type { SourceFileRecord } from "../audit/repository";
 
 const MAX_FILES = 120;
-const MAX_FILE_BYTES = 96 * 1024;
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const TEXT_EXTENSIONS = new Set([".cjs", ".css", ".env", ".html", ".js", ".json", ".jsonc", ".jsx", ".md", ".mjs", ".toml", ".ts", ".tsx", ".txt", ".vue", ".yaml", ".yml", ".py"]);
 
 export async function sourceFilesFromFormData(formData: FormData) {

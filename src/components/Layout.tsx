@@ -94,6 +94,7 @@ export function Layout() {
                 </div>
               </details>
               <div className="nav-section">Manage account</div>
+              <Link className={routeLocation.pathname.startsWith("/settings") ? "active" : ""} to="/settings"><NavIcon name="settings" />Account Settings</Link>
               <LoadingButton className="nav-button" onClick={() => logout().then(() => location.assign("/"))}><NavIcon name="log-out" />Log out</LoadingButton>
             </nav>
           </aside>
@@ -152,7 +153,7 @@ function topicBreadcrumbs(base: BreadcrumbItem[], parts: string[], prefix: strin
   if (section === "recents") return [...base, { label: "Recents" }];
   if (section === "limits") return [...base, { label: "Limits" }];
   if (section === "checks") return [...base, { label: "Checks" }];
-  if (section === "settings") return [...base, { label: "Settings" }];
+  if (section === "settings") return [...base, { label: "Account Settings" }];
   if (section === "login") return [...base, { label: "Login" }];
   if (isProductListSection(section)) return [...base, { label: productSectionLabel(section) }];
   return [...base, { label: titleize(section) }];
@@ -245,7 +246,7 @@ function matches(query: string, values: Array<string | undefined>) {
   return values.some((value) => value?.toLowerCase().includes(query));
 }
 
-function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | "compute" | "database" | "home" | "log-out" | "search" | "source" | "sparkle" }) {
+function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | "compute" | "database" | "home" | "log-out" | "search" | "settings" | "source" | "sparkle" }) {
   return (
     <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       {name === "activity" ? <><path d="M4 19h16" /><path d="M7 16V9" /><path d="M12 16V5" /><path d="M17 16v-4" /></> : null}
@@ -257,6 +258,7 @@ function NavIcon({ name }: { name: "activity" | "ai" | "clock" | "cloudflare" | 
       {name === "home" ? <><path d="M4 11.5 12 5l8 6.5" /><path d="M6.5 10.5V19h11v-8.5" /><path d="M10 19v-5h4v5" /></> : null}
       {name === "log-out" ? <><path d="M10 5H6.5A1.5 1.5 0 0 0 5 6.5v11A1.5 1.5 0 0 0 6.5 19H10" /><path d="M14 8l4 4-4 4" /><path d="M18 12H9" /></> : null}
       {name === "search" ? <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 4 4" /></> : null}
+      {name === "settings" ? <><circle cx="12" cy="12" r="3" /><path d="M12 3v2" /><path d="M12 19v2" /><path d="M4.2 4.2 5.6 5.6" /><path d="m18.4 18.4 1.4 1.4" /><path d="M3 12h2" /><path d="M19 12h2" /><path d="m4.2 19.8 1.4-1.4" /><path d="m18.4 5.6 1.4-1.4" /></> : null}
       {name === "source" ? <><path d="M7 4h7l4 4v12H7z" /><path d="M14 4v5h5" /><path d="M9.5 13.5 8 15l1.5 1.5" /><path d="M15.5 13.5 17 15l-1.5 1.5" /><path d="m13 13-1 4" /></> : null}
       {name === "sparkle" ? <><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15Z" /></> : null}
     </svg>

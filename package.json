@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@types/adm-zip": "^0.5.8",
+    "abstract-syntax-tree": "^2.23.0",
     "adm-zip": "^0.5.18",
     "agents": "^0.16.2",
     "chart.js": "^4.5.1",

@@ -6,6 +6,7 @@ import { getAccessToken } from "../auth/oauth";
 import { evaluateRules } from "../audit/rule-engine";
 import { persistApplications, replaceFindings, updateRun, upsertModule, writeReportArtifact, writeSummary } from "../audit/repository";
 import { auditSessionAgentName } from "../agents/names";
+import { downloadAndStoreWorkerSources } from "../source-audit/worker-source";
 
 export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkflowInput> {
   async run(event: Readonly<WorkflowEvent<AuditWorkflowInput>>, step: WorkflowStep) {
@@ -55,6 +56,13 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
       });
       const applications = JSON.parse(applicationsJson) as typeof facts.applications;
 
+      const sourceSnapshotsJson = await step.do("download_worker_source", async () => {
+        await updateRun(this.env, input.runId, "running", "download_worker_source", 82);
+        await notifyAgent(this.env, input, progress("download_worker_source", "source_code", 82, "Downloading Worker source code from Cloudflare", findings.length));
+        return JSON.stringify(await downloadAndStoreWorkerSources(this.env, token, input.accountId, applications));
+      });
+      const workerSourceSnapshots = JSON.parse(sourceSnapshotsJson) as Array<{ status: "stored" | "failed"; workerName: string; filesCount?: number; error?: string }>;
+
       const summaryJson = await step.do("score_results", async () => {
         const bySeverity = findings.reduce<Record<string, number>>((acc, finding) => {
           acc[finding.severity] = (acc[finding.severity] ?? 0) + 1;
@@ -93,10 +101,11 @@ export class AccountAuditWorkflow extends WorkflowEntrypoint<AppEnv, AuditWorkfl
           durableObjects: facts.durableObjects,
           zonesScanned: facts.zones.length,
           workersScanned: facts.workers.length,
+          workerSourceSnapshots,
+          workerSourceSnapshotsStored: workerSourceSnapshots.filter((snapshot) => snapshot.status === "stored").length,
           usageGraphs: facts.usageGraphs,
           limitCards: facts.limitCards,
           errorAnalytics: facts.errorAnalytics,
-          billing: facts.billing,
           bestPractices: facts.bestPractices,
           visibility: facts.visibility,
         });

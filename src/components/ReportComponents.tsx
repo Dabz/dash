@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Application, AuditRun, Finding, LimitCard, UsageGraph } from "../types";
-import { displayResourceType, formatMoney, formatNumber } from "../utils/display";
+import { displayResourceType, formatNumber } from "../utils/display";
 import { visibleGraphs } from "../utils/graphs";
 
 const LazyGraphCard = lazy(() => import("./GraphCard").then((module) => ({ default: module.GraphCard })));
@@ -35,21 +35,6 @@ export function CategoryBreakdown({ audit }: { audit?: AuditRun }) {
       <div className="terrain-bars">
         {categories.map(([category, value]) => <div key={category}><span>{category}</span><i style={{ width: `${(value / max) * 100}%` }} /><strong>{value}</strong></div>)}
       </div>
-    </div>
-  );
-}
-
-export function BillingPanel({ audit }: { audit?: AuditRun }) {
-  const billing = audit?.summary?.billing;
-  if (!billing || (!billing.subscriptions.length && !billing.totals.length)) return null;
-  return (
-    <div className="card billing-panel">
-      <div className="split"><div><h2>Billing</h2><p>Subscriptions visible to the connected Cloudflare account.</p></div><span>{billing.source}</span></div>
-      {billing.totals.length ? <div className="metrics mini">{billing.totals.map((total) => <div className="metric" key={`${total.label}-${total.currency}`}><span>{total.label}</span><strong>{formatMoney(total.amount, total.currency)}</strong></div>)}</div> : null}
-      <div className="subscription-list">
-        {billing.subscriptions.map((subscription) => <article key={subscription.id}><strong>{subscription.product}</strong><span>{subscription.status ?? "unknown"}</span><small>{subscription.amount && subscription.currency ? formatMoney(subscription.amount, subscription.currency) : "amount unavailable"}{subscription.frequency ? ` · ${subscription.frequency}` : ""}</small></article>)}
-      </div>
-      {billing.notes.map((note) => <p className="note" key={note}>{note}</p>)}
     </div>
   );
 }
@@ -205,7 +190,6 @@ function sourceApiCall(finding: Finding) {
   if (finding.resourceType === "zone" && finding.title.includes("SSL")) return `GET /zones/${finding.resourceId}/settings/ssl`;
   if (finding.resourceType === "zone" && finding.title.includes("DNSSEC")) return `GET /zones/${finding.resourceId}/dnssec`;
   if (finding.resourceType === "worker" || finding.title === "Use a recent Workers compatibility date") return `GET /accounts/${account}/workers/workers`;
-  if (finding.moduleKey === "billing") return `GET /accounts/${account}/subscriptions`;
   return "Not recorded for this recommendation";
 }
 

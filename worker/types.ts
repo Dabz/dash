@@ -74,7 +74,6 @@ export type AuditFacts = {
   usageGraphs: UsageGraph[];
   limitCards: LimitCard[];
   errorAnalytics?: ErrorAnalytics;
-  billing?: BillingInfo;
   d1Databases: D1DatabaseAnalysis[];
   kvNamespaces: KVNamespaceAnalysis[];
   aiBindings: AIAnalysis[];
@@ -223,20 +222,6 @@ export type ErrorAnalytics = {
   notes: string[];
 };
 
-export type BillingInfo = {
-  source: "api" | "unavailable";
-  subscriptions: Array<{
-    id: string;
-    product: string;
-    frequency?: string;
-    currency?: string;
-    amount?: number;
-    status?: string;
-  }>;
-  totals: Array<{ label: string; amount: number; currency: string }>;
-  notes: string[];
-};
-
 export type D1DatabaseAnalysis = {
   id: string;
   name: string;
@@ -335,12 +320,14 @@ export type AIGatewayAnalysis = {
   name: string;
   slug?: string;
   createdAt?: string;
+  cacheTtl?: number;
+  cacheEnabled: boolean;
   updatedAt?: string;
   loggingEnabled?: boolean;
+  hasLogPush?: boolean;
   cachingEnabled?: boolean;
   rateLimitingEnabled?: boolean;
   spendLimitsEnabled?: boolean;
-  unifiedBillingEnabled?: boolean;
   metadata: Record<string, unknown>;
   recommendations: ProductRecommendation[];
   visibility: "complete" | "partial" | "failed";
