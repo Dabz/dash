@@ -1,0 +1,21 @@
+package.json
+  s_b226d683922eb9::t_2d55d5bb18ce44 17
+src/pages/applications/ApplicationDetail.tsx
+  s_b226d683922eb9::t_033f6033d15055 2,5,9-10,32-33,35,38-43,53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.10",
+  "base_commit_sha": "983f2afd7261645fa38fb33856aade28d0cfd6bd",
+  "prompts": {},
+  "sessions": {
+    "s_b226d683922eb9": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_07ae62409ffewoLssywUnU3g6Y",
+        "model": "gpt-5.5"
+      },
+      "human_author": "Damien Gasparina <dgasparina@cloudflare.com>"
+    }
+  }
+}
